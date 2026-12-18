@@ -256,6 +256,12 @@ namespace LudoVibe
             IsRunning = true;
         }
 
+        public void StartTurnWithRemaining(float remainingSeconds)
+        {
+            RemainingSeconds = Mathf.Clamp(remainingSeconds, 0.25f, TurnDurationSeconds);
+            IsRunning = true;
+        }
+
         public void Stop()
         {
             IsRunning = false;

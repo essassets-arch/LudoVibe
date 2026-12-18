@@ -54,4 +54,21 @@ public static class PlayerSave
             return fallback;
         }
     }
+
+    // Deletes all player Cloud Save data (required before DeleteAccountAsync per store policies).
+    public static async Task<bool> DeleteAllAsync()
+    {
+        try
+        {
+            if (!await PlayerAuthentication.SignedIn)
+                return false;
+            await CloudSaveService.Instance.Data.Player.DeleteAllAsync();
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"Cloud Save delete failed: {e.Message}");
+            return false;
+        }
+    }
 }

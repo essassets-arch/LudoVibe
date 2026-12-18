@@ -60,6 +60,10 @@ sysinfo.txt
 # Crashlytics generated file
 crashlytics-build.properties
 
+# Local OAuth credentials (keep out of Git; copy from google_auth_config.example.json)
+/Assets/Resources/LudoVibe/google_auth_config.json
+/Assets/Resources/LudoVibe/google_auth_config.json.meta
+
 # OS generated
 .DS_Store
 Thumbs.db

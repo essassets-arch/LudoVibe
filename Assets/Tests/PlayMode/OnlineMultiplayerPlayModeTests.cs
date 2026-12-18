@@ -307,6 +307,244 @@ namespace LudoVibe.Tests
             clientNet.UnbindTransport();
         }
 
+        [UnityTest]
+        public IEnumerator MP004_OnlineWinningMove_RendersFinalTokenAtFinish56And100Percent()
+        {
+            var server = new AuthoritativeLudoSession { AllowForcedDiceForTesting = true };
+            server.CreateSession(
+                new MatchSetupConfig { PlayerCount = 2 },
+                new List<(string, string, int)> { ("host_1", "Host", 0), ("guest_2", "Guest", 1) },
+                matchId: "mp004_win",
+                deterministicSeed: 777);
+
+            // Set Red to 3 finished tokens + 1 token at progress 55 (1 step from finish 56)
+            var red = server.Engine.FindPlayer(PlayerColor.Red);
+            red.Tokens[0] = 56;
+            red.Tokens[1] = 56;
+            red.Tokens[2] = 56;
+            red.Tokens[3] = 55;
+
+            var hostTransport = new LocalMatchTransport(server, "host_1");
+            try
+            {
+                _app.Online.BindCustomTransportForTests(hostTransport, PlayerColor.Red, "mp004_win");
+                yield return null;
+                Assert.AreEqual(ScreenId.Ludo, _app.ActiveScreen);
+
+                // Record Token 3 position at progress 55 BEFORE winning move
+                var tok3Tf = FindDeepChild(_app.LudoView.transform, "Tok_Red_3");
+                Assert.IsNotNull(tok3Tf, "Tok_Red_3 widget must exist.");
+                var tok3Rt = tok3Tf.GetComponent<RectTransform>();
+                Vector2 posAt55 = tok3Rt.anchoredPosition;
+
+                // Roll 1 and immediately pick Token 3 -> emits RollApplied, MoveApplied(WonMatch), MatchSettled
+                var rollPkt = server.HandleClientCommand("host_1",
+                    GameCommand.CreateRoll("mp004_win", server.Engine.TurnNumber, server.Engine.StateVersion, PlayerColor.Red, forcedDice: 1));
+                Assert.AreEqual(AuthoritativePacketType.RollApplied, rollPkt.Type);
+
+                var movePkt = server.HandleClientCommand("host_1",
+                    GameCommand.CreatePickToken("mp004_win", server.Engine.TurnNumber, server.Engine.StateVersion, PlayerColor.Red, 3));
+                Assert.AreEqual(AuthoritativePacketType.MoveApplied, movePkt.Type);
+                Assert.IsTrue(movePkt.MoveResult.WonMatch);
+
+                // Wait for FIFO playback to finish and Victory modal to appear
+                float wait = 0f;
+                while (_app.Modals.ActiveModal != ModalId.Victory && wait < 5f)
+                {
+                    wait += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                Assert.AreEqual(ModalId.Victory, _app.Modals.ActiveModal);
+
+                // Check Red seat PctText reached "100%"
+                var yardRed = FindDeepChild(_app.LudoView.transform, "Yard_Red");
+                Assert.IsNotNull(yardRed, "Yard_Red must exist.");
+                var pctTxt = FindDeepChild(yardRed, "Pct")?.GetComponent<TMP_Text>();
+                Assert.IsNotNull(pctTxt, "Yard_Red Pct text must exist.");
+                Assert.AreEqual("100%", pctTxt.text,
+                    "MP-004: Winning online seat completion percentage must update to 100%, not freeze before Engine.IsActive=false.");
+
+                // Check Tok_Red_3 moved UP into Finish triangle (progress 56, row 8.48 vs progress 55 at row 9.5 -> higher anchoredPosition.y!)
+                float movedY = tok3Rt.anchoredPosition.y - posAt55.y;
+                Assert.Greater(movedY, 25f,
+                    $"MP-004: Winning Token 3 must finish inside the center triangle (prog 56), not snap backward to prog 55! posAt55={posAt55}, finalPos={tok3Rt.anchoredPosition}");
+            }
+            finally
+            {
+                hostTransport.Dispose();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MP007_BackPressOnAbortModal_NeverOpensPauseSettings()
+        {
+            var server = new AuthoritativeLudoSession { AllowForcedDiceForTesting = false };
+            server.CreateSession(
+                new MatchSetupConfig { PlayerCount = 2 },
+                new List<(string, string, int)> { ("host_1", "Host", 0), ("guest_2", "Guest", 1) },
+                matchId: "mp007_abort");
+
+            var guestTransport = new LocalMatchTransport(server, "guest_2");
+            try
+            {
+                _app.Online.BindCustomTransportForTests(guestTransport, PlayerColor.Yellow, "mp007_abort");
+                yield return null;
+
+                server.AbortMatch("Host left the room.");
+                yield return null;
+                Assert.IsTrue(_app.OnlineOverlay.IsOpen);
+
+                // Pressing Escape / Android Back while Abort Modal is open must NOT open PauseSettings behind/over it
+                _app.HandleBackPress();
+                yield return null;
+
+                Assert.AreNotEqual(ModalId.Settings, _app.Modals.ActiveModal,
+                    "MP-007: HandleBackPress while OnlineRoomOverlay Abort Modal is open must route to overlay dismissal, never Settings.");
+            }
+            finally
+            {
+                guestTransport.Dispose();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MP012_OnlinePickTokenPhase_RunsVisualTurnTimer()
+        {
+            var server = new AuthoritativeLudoSession { AllowForcedDiceForTesting = true };
+            server.CreateSession(
+                new MatchSetupConfig { PlayerCount = 2 },
+                new List<(string, string, int)> { ("host_1", "Host", 0), ("guest_2", "Guest", 1) },
+                matchId: "mp012_timer",
+                deterministicSeed: 55);
+
+            var hostTransport = new LocalMatchTransport(server, "host_1");
+            try
+            {
+                _app.Online.BindCustomTransportForTests(hostTransport, PlayerColor.Red, "mp012_timer");
+                yield return null;
+
+                // Roll a 6 so Red enters LudoPhase.PickToken with 4 eligible yard tokens
+                var rollPkt = server.HandleClientCommand("host_1",
+                    GameCommand.CreateRoll("mp012_timer", server.Engine.TurnNumber, server.Engine.StateVersion, PlayerColor.Red, forcedDice: 6));
+                Assert.AreEqual(AuthoritativePacketType.RollApplied, rollPkt.Type);
+                Assert.AreEqual(LudoPhase.PickToken, server.Engine.Phase);
+
+                // Wait for online dice shuffle animation to complete
+                yield return new WaitForSecondsRealtime(1.2f);
+
+                Assert.AreEqual(LudoPhase.PickToken, _app.LudoView.Engine.Phase);
+                Assert.IsTrue(_app.LudoView.TurnTimer.IsRunning,
+                    "MP-012: Online client visual TurnTimer must run during LudoPhase.PickToken as well as LudoPhase.Roll.");
+            }
+            finally
+            {
+                hostTransport.Dispose();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MP013_OnlineRapidDoubleTapDice_SendsOnlyOneCommandUntilAck()
+        {
+            var delayed = new DelayedAckTestTransport("host_1");
+            _app.Online.BindCustomTransportForTests(delayed, PlayerColor.Red, "mp013_ack");
+
+            var engineSeed = new LudoEngine();
+            engineSeed.StartMatch(new MatchSetupConfig { PlayerCount = 2, Mode = GameMode.LocalMultiplayer, IsPractice = true }, "Host", 0, matchId: "mp013_ack");
+            var snap = engineSeed.ExportSnapshot();
+            snap.SeatBindings.Add(new SeatBindingSnapshot { PlayerId = "host_1", Color = PlayerColor.Red });
+            snap.SeatBindings.Add(new SeatBindingSnapshot { PlayerId = "guest_2", Color = PlayerColor.Yellow });
+
+            delayed.Inject(new AuthoritativePacket
+            {
+                Sequence = 1,
+                MatchId = "mp013_ack",
+                StateVersion = 1,
+                Type = AuthoritativePacketType.SnapshotSync,
+                Snapshot = snap
+            });
+            yield return null;
+
+            Assert.AreEqual(ScreenId.Ludo, _app.ActiveScreen);
+            var diceBtn = FindDeepChild(_app.LudoView.transform, "DiceButton")?.GetComponent<Button>();
+            Assert.IsNotNull(diceBtn);
+
+            // Rapidly tap Dice 3 times before server ACK returns over latency link
+            diceBtn.onClick.Invoke();
+            diceBtn.onClick.Invoke();
+            diceBtn.onClick.Invoke();
+            yield return null;
+
+            Assert.AreEqual(1, delayed.CommandsSent,
+                "MP-013: Rapid multi-taps on Dice in online mode must lock input after the 1st submission until server ACK/rejection/timeout.");
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        [UnityTest]
+        public IEnumerator MP016_DevDiagnosticsOverlay_RendersLiveTelemetryAndCompilesInDevBuilds()
+        {
+            Assert.IsNotNull(_app.DiagnosticsOverlay, "MP-016: Dev-only OnlineDiagnosticsOverlay must initialize in Editor/Development builds.");
+            Assert.IsFalse(_app.DiagnosticsOverlay.IsExpanded, "Diagnostics panel should start collapsed.");
+
+            _app.DiagnosticsOverlay.ToggleExpanded();
+            yield return null;
+
+            Assert.IsTrue(_app.DiagnosticsOverlay.IsExpanded);
+            string txt = _app.DiagnosticsOverlay.LatestReadout;
+            StringAssert.Contains("State:", txt);
+            StringAssert.Contains("PlayerId:", txt);
+            StringAssert.Contains("RTT:", txt);
+            StringAssert.Contains("Hash: 0x", txt);
+            StringAssert.Contains("Reconnects:", txt);
+            StringAssert.Contains("Snapshot:", txt);
+            StringAssert.Contains("LastErr:", txt);
+        }
+#endif
+
+        [UnityTest]
+        public IEnumerator AuthLoginOverlay_RendersGoogleAndGuestButtons_AndBackPressClosesNonWelcomeMode()
+        {
+            _app.OpenAuthLogin(isWelcomeMode: false);
+            yield return null;
+
+            Assert.IsNotNull(_app.AuthOverlay, "AuthLoginOverlay must initialize cleanly without modifying Main.unity.");
+            Assert.IsTrue(_app.AuthOverlay.IsOpen);
+            Assert.IsNotNull(FindDeepChild(_app.AuthOverlay.transform, "ContinueWithGoogleBtn"), "Continue with Google CTA must exist.");
+            Assert.IsNotNull(FindDeepChild(_app.AuthOverlay.transform, "PlayAsGuestBtn"), "Play as Guest CTA must exist.");
+
+            // Pressing Back on non-welcome Auth overlay closes cleanly without opening Settings
+            _app.HandleBackPress();
+            yield return null;
+            Assert.IsFalse(_app.AuthOverlay.IsOpen);
+            Assert.AreEqual(ModalId.None, _app.Modals.ActiveModal);
+        }
+
+        [UnityTest]
+        public IEnumerator ProfileModal_DisplaysAccountStatusPanel_AndGoogleLinkAction()
+        {
+            _app.OpenModal(ModalId.Profile);
+            yield return null;
+
+            Assert.AreEqual(ModalId.Profile, _app.Modals.ActiveModal);
+            Assert.IsNotNull(FindDeepChild(_app.Modals.transform, "AccountStatusPanel"), "Profile modal must render AccountStatusPanel.");
+            Assert.IsNotNull(FindDeepChild(_app.Modals.transform, "LinkGoogleBtn"), "Unlinked player Profile modal must offer Link/Sign In with Google.");
+        }
+
+        private sealed class DelayedAckTestTransport : IMatchTransport
+        {
+            public string LocalPlayerId { get; }
+            public bool IsConnected => true;
+            public int CommandsSent { get; private set; }
+
+            public event System.Action<AuthoritativePacket> OnPacketReceived;
+            public event System.Action<bool> OnTransportConnectivityChanged;
+            public event System.Action OnHeartbeatReceived;
+
+            public DelayedAckTestTransport(string pid) => LocalPlayerId = pid;
+            public void Inject(AuthoritativePacket pkt) => OnPacketReceived?.Invoke(pkt);
+            public void SendCommand(string senderPlayerId, GameCommand command) => CommandsSent++;
+            public void RequestSnapshot(string senderPlayerId) { }
+        }
+
         private static Transform FindDeepChild(Transform root, string name)
         {
             if (root == null) return null;

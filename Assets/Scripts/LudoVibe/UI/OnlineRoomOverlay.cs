@@ -20,6 +20,8 @@ namespace LudoVibe
         private TextMeshProUGUI _reconnectBannerTxt;
 
         private bool _showingLobby;
+        private bool _showingAbort;
+        private bool _isBusy;
         private int _selectedCapacity = 4;
         private bool _localReady;
         private string _statusMessage = string.Empty;
@@ -28,12 +30,18 @@ namespace LudoVibe
         private TMP_InputField _codeInput;
         private TextMeshProUGUI _lobbyCodeText;
         private TextMeshProUGUI _lobbyStatusText;
+        private UnityEngine.UI.Button _createBtn;
+        private UnityEngine.UI.Button _joinBtn;
         private UnityEngine.UI.Button _readyBtn;
         private TextMeshProUGUI _readyBtnTxt;
         private UnityEngine.UI.Button _startBtn;
+        private UnityEngine.UI.Button _leaveBtn;
         private readonly List<RectTransform> _seatRows = new List<RectTransform>(4);
 
         public bool IsOpen => _backdropGo != null && _backdropGo.activeSelf;
+        public bool IsShowingLobby => _showingLobby;
+        public bool IsShowingAbort => _showingAbort;
+        public bool IsBusy => _isBusy;
 
         public void Build(RectTransform portraitViewport)
         {
@@ -73,6 +81,7 @@ namespace LudoVibe
         {
             if (_backdropGo == null) return;
             _showingLobby = false;
+            _showingAbort = false;
             _localReady = false;
             _statusMessage = string.Empty;
             _backdropGo.SetActive(true);
@@ -85,6 +94,7 @@ namespace LudoVibe
         {
             if (_backdropGo == null) return;
             _showingLobby = true;
+            _showingAbort = false;
             _backdropGo.SetActive(true);
             _backdropGo.transform.SetAsLastSibling();
             RebuildRoomLobbyView();
@@ -95,6 +105,7 @@ namespace LudoVibe
             if (_backdropGo == null) return;
             if (_reconnectBannerGo != null) _reconnectBannerGo.SetActive(false);
             _showingLobby = false;
+            _showingAbort = true;
             _backdropGo.SetActive(true);
             _backdropGo.transform.SetAsLastSibling();
             RebuildAbortView(reason);
@@ -102,8 +113,28 @@ namespace LudoVibe
 
         public void Close()
         {
+            _showingLobby = false;
+            _showingAbort = false;
             if (_backdropGo != null) _backdropGo.SetActive(false);
             if (_reconnectBannerGo != null) _reconnectBannerGo.SetActive(false);
+        }
+
+        public void HandleBackPress()
+        {
+            if (!IsOpen) return;
+            if (_isBusy) return;
+            if (_showingAbort)
+            {
+                OnAbortDismissClicked();
+            }
+            else if (_showingLobby)
+            {
+                OnLeaveRoomClicked();
+            }
+            else
+            {
+                Close();
+            }
         }
 
         private void ClearHost()
@@ -111,12 +142,29 @@ namespace LudoVibe
             for (int i = _panelBox.childCount - 1; i >= 0; i--)
                 Destroy(_panelBox.GetChild(i).gameObject);
             _seatRows.Clear();
+            _createBtn = null;
+            _joinBtn = null;
             _readyBtn = null;
             _readyBtnTxt = null;
             _startBtn = null;
+            _leaveBtn = null;
             _lobbyCodeText = null;
             _lobbyStatusText = null;
             _codeInput = null;
+        }
+
+        private void SetBusy(bool busy)
+        {
+            _isBusy = busy;
+            if (_createBtn != null) _createBtn.interactable = !busy;
+            if (_joinBtn != null) _joinBtn.interactable = !busy;
+            if (_readyBtn != null) _readyBtn.interactable = !busy;
+            if (_leaveBtn != null) _leaveBtn.interactable = !busy;
+            if (_startBtn != null)
+            {
+                bool canStart = !busy && _online != null && _online.Sessions.IsHost && _online.Sessions.CanHostStartMatch(out _);
+                _startBtn.interactable = canStart;
+            }
         }
 
         private void RebuildHomeView()
@@ -154,8 +202,8 @@ namespace LudoVibe
                 });
             }
 
-            var createBtn = UiKit.CreateGlossyButton("CreateRoomBtn", card.transform, "CREATE ROOM", "green", 40f, () => OnCreateClicked());
-            UiKit.SetAnchor(createBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0f, -418f), new Vector2(760f, 126f));
+            _createBtn = UiKit.CreateGlossyButton("CreateRoomBtn", card.transform, "CREATE ROOM", "green", 40f, () => OnCreateClicked());
+            UiKit.SetAnchor(_createBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0f, -418f), new Vector2(760f, 126f));
 
             // Divider
             var div = UiKit.CreateImage("Div", card.transform, null, Palette.Hex("#48C2FF", 0.28f));
@@ -192,8 +240,8 @@ namespace LudoVibe
             });
             UiKit.SetAnchor(pasteBtn.GetComponent<RectTransform>(), new Vector2(0.75f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, 108f));
 
-            var joinBtn = UiKit.CreateGlossyButton("JoinRoomBtn", card.transform, "JOIN ROOM", "gold_white", 42f, () => OnJoinClicked());
-            UiKit.SetAnchor(joinBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0f, -820f), new Vector2(760f, 132f));
+            _joinBtn = UiKit.CreateGlossyButton("JoinRoomBtn", card.transform, "JOIN ROOM", "gold_white", 42f, () => OnJoinClicked());
+            UiKit.SetAnchor(_joinBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0f, -820f), new Vector2(760f, 132f));
 
             _lobbyStatusText = UiKit.CreateText("StatusTxt", card.transform, _statusMessage, 28f, _statusColor, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
             UiKit.SetAnchor(_lobbyStatusText.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0f, 52f), new Vector2(-60f, 110f));
@@ -260,8 +308,8 @@ namespace LudoVibe
             if (_online != null && _online.Sessions.IsHost)
                 _startBtn = UiKit.CreateGlossyButton("StartOnlineBtn", actionRow, "START MATCH", "gold_white", 34f, () => OnStartMatchClicked());
 
-            var leaveBtn = UiKit.CreateGlossyButton("LeaveRoomBtn", card.transform, "LEAVE ROOM", "red", 32f, () => OnLeaveRoomClicked());
-            UiKit.SetAnchor(leaveBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 28f), new Vector2(560f, 98f));
+            _leaveBtn = UiKit.CreateGlossyButton("LeaveRoomBtn", card.transform, "LEAVE ROOM", "red", 32f, () => OnLeaveRoomClicked());
+            UiKit.SetAnchor(_leaveBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 28f), new Vector2(560f, 98f));
 
             RefreshRoomLobbySeats();
         }
@@ -280,13 +328,24 @@ namespace LudoVibe
                 34f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
             UiKit.SetAnchor(msg.rectTransform, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 18f), new Vector2(-72f, 260f));
 
-            var okBtn = UiKit.CreateGlossyButton("AbortOkBtn", card.transform, "RETURN TO LOBBY", "green", 36f, async () =>
+            var okBtn = UiKit.CreateGlossyButton("AbortOkBtn", card.transform, "RETURN TO LOBBY", "green", 36f, () => OnAbortDismissClicked());
+            UiKit.SetAnchor(okBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 48f), new Vector2(620f, 114f));
+        }
+
+        private async void OnAbortDismissClicked()
+        {
+            if (_isBusy) return;
+            SetBusy(true);
+            try
             {
                 Close();
                 if (_online != null) await _online.LeaveOnlineAsync();
                 _app?.LeaveActiveMatchToLobby();
-            });
-            UiKit.SetAnchor(okBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 48f), new Vector2(620f, 114f));
+            }
+            finally
+            {
+                SetBusy(false);
+            }
         }
 
         private void RefreshRoomLobbySeats()
@@ -314,15 +373,16 @@ namespace LudoVibe
                 var panel = UiKit.CreatePanel("Bg", row, seat != null ? (seat.IsReady ? "green" : "pill") : "dark", false);
                 UiKit.StretchFill(panel.rectTransform);
 
-                PlayerColor col = seat != null ? seat.Color : (i < slotColors.Length ? slotColors[i] : PlayerColor.Red);
+                PlayerColor col = i < slotColors.Length ? slotColors[i] : (seat != null ? seat.Color : PlayerColor.Red);
                 var tok = UiKit.CreateImage("ColorTok", panel.transform, LudoArtFactory.GetTokenSprite("pin", col), Color.white);
                 UiKit.SetAnchor(tok.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(22f, 0f), new Vector2(66f, 66f));
                 tok.preserveAspect = true;
 
                 if (seat != null)
                 {
+                    string safeName = OnlineProtocolVersion.SanitizeDisplayName(seat.DisplayName);
                     string hostTag = seat.IsHost ? " [HOST]" : string.Empty;
-                    var nm = UiKit.CreateText("Name", panel.transform, $"{seat.DisplayName}{hostTag}", 31f, Color.white, TextAlignmentOptions.Left, FontStyles.Bold, TextStroke.Small);
+                    var nm = UiKit.CreateText("Name", panel.transform, $"{safeName}{hostTag}", 31f, Color.white, TextAlignmentOptions.Left, FontStyles.Bold, TextStroke.Small);
                     UiKit.SetAnchor(nm.rectTransform, new Vector2(0, 0.5f), new Vector2(0.72f, 0.5f), new Vector2(0, 0.5f), new Vector2(106f, 0f), new Vector2(0, 64f));
 
                     string stateLbl = !seat.IsConnected ? "OFFLINE" : (seat.IsReady ? "READY" : "WAITING");
@@ -356,66 +416,110 @@ namespace LudoVibe
 
         private async void OnCreateClicked()
         {
-            if (_online == null) return;
-            SetInlineStatus("Creating private room via Relay...", Palette.GoldBright);
-            var res = await _online.CreatePrivateRoomAsync(_selectedCapacity);
-            if (res.Succeeded)
+            if (_isBusy || _online == null) return;
+            SetBusy(true);
+            try
             {
-                _localReady = false;
-                OpenRoomLobby();
+                SetInlineStatus("Creating private room via Relay...", Palette.GoldBright);
+                var res = await _online.CreatePrivateRoomAsync(_selectedCapacity);
+                if (res.Succeeded)
+                {
+                    _localReady = false;
+                    OpenRoomLobby();
+                }
+                else
+                {
+                    SetInlineStatus(res.Message, Palette.HighlightRed);
+                }
             }
-            else
+            finally
             {
-                SetInlineStatus(res.Message, Palette.HighlightRed);
+                SetBusy(false);
             }
         }
 
         private async void OnJoinClicked()
         {
-            if (_online == null) return;
-            string code = _codeInput != null ? _codeInput.text : string.Empty;
-            SetInlineStatus("Connecting to room...", Palette.GoldBright);
-            var res = await _online.JoinPrivateRoomAsync(code);
-            if (res.Succeeded)
+            if (_isBusy || _online == null) return;
+            SetBusy(true);
+            try
             {
-                _localReady = false;
-                OpenRoomLobby();
+                string code = _codeInput != null ? _codeInput.text : string.Empty;
+                SetInlineStatus("Connecting to room...", Palette.GoldBright);
+                var res = await _online.JoinPrivateRoomAsync(code);
+                if (res.Succeeded)
+                {
+                    _localReady = false;
+                    OpenRoomLobby();
+                }
+                else
+                {
+                    SetInlineStatus(res.Message, Palette.HighlightRed);
+                }
             }
-            else
+            finally
             {
-                SetInlineStatus(res.Message, Palette.HighlightRed);
+                SetBusy(false);
             }
         }
 
         private async void OnToggleReadyClicked()
         {
-            if (_online == null) return;
-            _localReady = !_localReady;
-            if (_readyBtnTxt != null) _readyBtnTxt.text = _localReady ? "READY ✓" : "TAP READY";
-            if (_readyBtn != null)
-                _readyBtn.GetComponent<UnityEngine.UI.Image>().sprite = LudoArtFactory.GetButtonSprite(_localReady ? "green" : "blue");
-
-            var res = await _online.SetReadyAsync(_localReady);
-            if (!res.Succeeded)
+            if (_isBusy || _online == null) return;
+            SetBusy(true);
+            try
             {
                 _localReady = !_localReady;
-                SetInlineStatus(res.Message, Palette.HighlightRed);
+                if (_readyBtnTxt != null) _readyBtnTxt.text = _localReady ? "READY ✓" : "TAP READY";
+                if (_readyBtn != null)
+                    _readyBtn.GetComponent<UnityEngine.UI.Image>().sprite = LudoArtFactory.GetButtonSprite(_localReady ? "green" : "blue");
+
+                var res = await _online.SetReadyAsync(_localReady);
+                if (!res.Succeeded)
+                {
+                    _localReady = !_localReady;
+                    if (_readyBtnTxt != null) _readyBtnTxt.text = _localReady ? "READY ✓" : "TAP READY";
+                    if (_readyBtn != null)
+                        _readyBtn.GetComponent<UnityEngine.UI.Image>().sprite = LudoArtFactory.GetButtonSprite(_localReady ? "green" : "blue");
+                    SetInlineStatus(res.Message, Palette.HighlightRed);
+                }
+            }
+            finally
+            {
+                SetBusy(false);
             }
         }
 
         private async void OnStartMatchClicked()
         {
-            if (_online == null) return;
-            SetInlineStatus("Starting authoritative match...", Palette.GoldBright);
-            var res = await _online.StartOnlineMatchAsync();
-            if (!res.Succeeded)
-                SetInlineStatus(res.Message, Palette.HighlightRed);
+            if (_isBusy || _online == null) return;
+            SetBusy(true);
+            try
+            {
+                SetInlineStatus("Starting authoritative match...", Palette.GoldBright);
+                var res = await _online.StartOnlineMatchAsync();
+                if (!res.Succeeded)
+                    SetInlineStatus(res.Message, Palette.HighlightRed);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
         }
 
         private async void OnLeaveRoomClicked()
         {
-            Close();
-            if (_online != null) await _online.LeaveOnlineAsync();
+            if (_isBusy) return;
+            SetBusy(true);
+            try
+            {
+                Close();
+                if (_online != null) await _online.LeaveOnlineAsync();
+            }
+            finally
+            {
+                SetBusy(false);
+            }
         }
 
         private void SetInlineStatus(string msg, Color col)
@@ -443,11 +547,20 @@ namespace LudoVibe
             if (next == OnlineMatchState.Playing)
             {
                 _showingLobby = false;
+                _showingAbort = false;
                 if (_backdropGo != null) _backdropGo.SetActive(false);
             }
             else if (next == OnlineMatchState.Aborted)
             {
                 ShowAbortModal(_online?.LastStatusMessage);
+            }
+            else if (next == OnlineMatchState.Idle && _showingLobby && IsOpen)
+            {
+                // Host left room pre-match -> return guest cleanly from dead room lobby to Online Home (MP-007)
+                string reason = _online?.LastStatusMessage;
+                OpenHome();
+                if (!string.IsNullOrEmpty(reason))
+                    SetInlineStatus(reason, Palette.HighlightRed);
             }
         }
 

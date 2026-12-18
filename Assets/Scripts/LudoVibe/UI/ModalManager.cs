@@ -1130,7 +1130,7 @@ namespace LudoVibe
         // ==================== 11. PLAYER PROFILE ====================
         public void OpenProfile()
         {
-            var box = PrepareModalBox(ModalId.Profile, 880f, 920f);
+            var box = PrepareModalBox(ModalId.Profile, 880f, 1160f);
             var card = UiKit.CreatePanel("ProfileCard", box, "navy", false);
             UiKit.StretchFill(card.rectTransform);
             UiKit.CreateCloseButton(box, () => Close(), new Vector2(-12f, -12f));
@@ -1140,7 +1140,7 @@ namespace LudoVibe
 
             int selectedAvatar = _app.State.Data.AvatarIndex;
             var avRow = UiKit.CreateRect("AvChoices", card.transform);
-            UiKit.SetAnchor(avRow, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0f, -138f), new Vector2(780f, 180f));
+            UiKit.SetAnchor(avRow, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0f, -126f), new Vector2(780f, 172f));
             var hlg = avRow.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
             hlg.spacing = 24f; hlg.childControlWidth = true; hlg.childControlHeight = true; hlg.childForceExpandWidth = true; hlg.childForceExpandHeight = true;
 
@@ -1161,7 +1161,7 @@ namespace LudoVibe
             }
 
             var inputBg = UiKit.CreatePanel("NameInputBg", card.transform, "pill", true);
-            UiKit.SetAnchor(inputBg.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0f, -372f), new Vector2(760f, 108f));
+            UiKit.SetAnchor(inputBg.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0f, -334f), new Vector2(760f, 104f));
             var input = inputBg.gameObject.AddComponent<TMP_InputField>();
             input.characterLimit = 16;
 
@@ -1176,7 +1176,55 @@ namespace LudoVibe
             var stats = UiKit.CreateText("Stats", card.transform,
                 $"Wins: <color=#FFE047>{_app.State.Data.Wins}</color>    •    Matches: <color=#FFE047>{_app.State.Data.Matches}</color>    •    No Ads: <color=#23FB43>{_app.State.Data.NoAdsDays}d</color>",
                 30f, Palette.Hex("#B8DCFF"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
-            UiKit.SetAnchor(stats.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0f, -528f), new Vector2(-40f, 64f));
+            UiKit.SetAnchor(stats.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0f, -464f), new Vector2(-40f, 54f));
+
+            // Account Backup & Sign-In Section (Google / Guest)
+            var auth = _app.Auth;
+            bool isGoogle = auth != null && auth.IsGoogleLinked;
+            bool isSignedIn = auth != null && auth.IsSignedIn;
+
+            var accPanel = UiKit.CreatePanel("AccountStatusPanel", card.transform, "pill", false);
+            UiKit.SetAnchor(accPanel.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0f, -542f), new Vector2(760f, 242f));
+
+            string statusTitle = isGoogle
+                ? "GOOGLE ACCOUNT CONNECTED"
+                : (isSignedIn ? "GUEST ACCOUNT" : "NOT SIGNED IN");
+            Color statusCol = isGoogle ? Palette.HighlightGreen : Palette.GoldBright;
+            var accHdr = UiKit.CreateText("AccStatusHdr", accPanel.transform, statusTitle, 28f, statusCol, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
+            UiKit.SetAnchor(accHdr.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -16f), new Vector2(-32f, 44f));
+
+            string subMsg = isGoogle
+                ? (!string.IsNullOrEmpty(auth.LinkedGoogleLabel) ? auth.LinkedGoogleLabel : "Your coins, skins, and stats are safely backed up.")
+                : "Link Google to back up your coins, skins, and match stats.";
+            var accSub = UiKit.CreateText("AccStatusSub", accPanel.transform, subMsg, 22f, Palette.TextSoftBlue, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.None);
+            UiKit.SetAnchor(accSub.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(-36f, 42f));
+
+            var accActions = UiKit.CreateRect("AccActionsRow", accPanel.transform);
+            UiKit.SetAnchor(accActions, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(704f, 94f));
+            var ahlg = accActions.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            ahlg.spacing = 18f; ahlg.childControlWidth = true; ahlg.childControlHeight = true; ahlg.childForceExpandWidth = true; ahlg.childForceExpandHeight = true;
+
+            if (!isGoogle)
+            {
+                UiKit.CreateGlossyButton("LinkGoogleBtn", accActions, isSignedIn ? "LINK GOOGLE" : "SIGN IN WITH GOOGLE", "green", 28f, () =>
+                {
+                    Close(true);
+                    _app.StartLinkOrSignInWithGoogle();
+                });
+            }
+            if (isSignedIn)
+            {
+                UiKit.CreateGlossyButton("SignOutBtn", accActions, "SIGN OUT", "blue", 26f, () =>
+                {
+                    Close(true);
+                    _app.RequestSignOut();
+                });
+                UiKit.CreateGlossyButton("DeleteAccountBtn", accActions, "DELETE", "red", 26f, () =>
+                {
+                    Close(true);
+                    _app.RequestDeleteAccount();
+                });
+            }
 
             var saveBtn = UiKit.CreateGlossyButton("SaveProfileBtn", card.transform, "SAVE PROFILE", "gold", 40f, () =>
             {
@@ -1185,7 +1233,7 @@ namespace LudoVibe
                 _app.ShowToast("Profile Updated!");
                 Close(true);
             });
-            UiKit.SetAnchor(saveBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 52f), new Vector2(680f, 124f));
+            UiKit.SetAnchor(saveBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 44f), new Vector2(680f, 120f));
         }
 
         // ==================== 12. SETTINGS & PAUSE ====================

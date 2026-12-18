@@ -13,7 +13,8 @@ namespace LudoVibe
         LobbyRoster = 3,
         RequestSnapshot = 4,
         EmojiReaction = 5,
-        Ping = 6
+        Ping = 6,
+        ReconnectToken = 7
     }
 
     [Serializable]
@@ -62,6 +63,7 @@ namespace LudoVibe
         public int Sequence;
         public int PacketType;
         public int StateVersion;
+        public uint StateHash;
         public int DiceValue;
         public string PlayerId = string.Empty;
         public bool ReplacedByBot;
@@ -70,6 +72,7 @@ namespace LudoVibe
         public string SnapshotJson = string.Empty;
         public string RosterJson = string.Empty;
         public int EmojiIndex = -1;
+        public string ReconnectToken = string.Empty;
     }
 
     /// <summary>
@@ -84,6 +87,25 @@ namespace LudoVibe
         public const int MaxSnapshotBytes = 24576;
         public const int MaxRosterBytes = 8192;
         public const int MaxRoomCodeLength = 12;
+        public const int MaxEmojiIndex = 4;
+        public const int MaxDisplayNameLength = 18;
+
+        public static string SanitizeDisplayName(string raw, int maxLen = MaxDisplayNameLength)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "PLAYER";
+            var sb = new StringBuilder(Math.Min(raw.Length, maxLen));
+            bool insideTag = false;
+            for (int i = 0; i < raw.Length && sb.Length < maxLen; i++)
+            {
+                char ch = raw[i];
+                if (ch == '<') { insideTag = true; continue; }
+                if (ch == '>') { insideTag = false; continue; }
+                if (insideTag || char.IsControl(ch)) continue;
+                sb.Append(ch);
+            }
+            string cleaned = sb.ToString().Trim();
+            return string.IsNullOrEmpty(cleaned) ? "PLAYER" : cleaned;
+        }
 
         public static string SerializeCommand(GameCommand cmd)
         {
@@ -125,6 +147,7 @@ namespace LudoVibe
                 PacketType = (int)pkt.Type,
                 Sequence = pkt.Sequence,
                 StateVersion = pkt.StateVersion,
+                StateHash = pkt.StateHash,
                 ActorColor = (int)pkt.Color,
                 DiceValue = diceVal,
                 TokenIndex = tokIdx,
@@ -173,6 +196,32 @@ namespace LudoVibe
                 MatchId = matchId ?? string.Empty,
                 ActorColor = (int)color,
                 EmojiIndex = emojiIndex
+            };
+            return JsonUtility.ToJson(msg);
+        }
+
+        public static string SerializePing(string matchId, int sequence)
+        {
+            var msg = new OnlineWireMessage
+            {
+                ProtocolVersion = WireProtocolVersion,
+                SchemaVersion = PayloadSchemaVersion,
+                Kind = OnlineWireKind.Ping,
+                MatchId = matchId ?? string.Empty,
+                Sequence = sequence
+            };
+            return JsonUtility.ToJson(msg);
+        }
+
+        public static string SerializeReconnectToken(string matchId, string token)
+        {
+            var msg = new OnlineWireMessage
+            {
+                ProtocolVersion = WireProtocolVersion,
+                SchemaVersion = PayloadSchemaVersion,
+                Kind = OnlineWireKind.ReconnectToken,
+                MatchId = matchId ?? string.Empty,
+                ReconnectToken = token ?? string.Empty
             };
             return JsonUtility.ToJson(msg);
         }
@@ -269,6 +318,22 @@ namespace LudoVibe
                 if (string.IsNullOrEmpty(msg.RosterJson) || Encoding.UTF8.GetByteCount(msg.RosterJson) > MaxRosterBytes)
                 {
                     error = "Invalid or oversized lobby roster JSON.";
+                    return false;
+                }
+            }
+            else if (msg.Kind == OnlineWireKind.EmojiReaction)
+            {
+                if (msg.EmojiIndex < 0 || msg.EmojiIndex > MaxEmojiIndex)
+                {
+                    error = $"EmojiIndex {msg.EmojiIndex} out of bounds [0..{MaxEmojiIndex}].";
+                    return false;
+                }
+            }
+            else if (msg.Kind == OnlineWireKind.ReconnectToken)
+            {
+                if (string.IsNullOrEmpty(msg.ReconnectToken) || msg.ReconnectToken.Length > 128)
+                {
+                    error = "Invalid reconnect token payload.";
                     return false;
                 }
             }
@@ -389,6 +454,7 @@ namespace LudoVibe
                 MatchId = msg.MatchId,
                 CommandId = msg.CommandId,
                 StateVersion = msg.StateVersion,
+                StateHash = msg.StateHash,
                 Type = pt,
                 Color = (PlayerColor)msg.ActorColor,
                 PlayerId = msg.PlayerId,

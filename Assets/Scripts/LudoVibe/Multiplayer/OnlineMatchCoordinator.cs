@@ -24,12 +24,14 @@ namespace LudoVibe
     public sealed class OnlineMatchCoordinator
     {
         private readonly LudoVibeApp _app;
-        private readonly UgsAuthenticationService _auth = new UgsAuthenticationService();
+        private readonly UgsAuthenticationService _auth;
         private readonly MultiplayerSessionService _sessions;
         private readonly NetworkMatchManager _netManager;
 
         private IMatchTransport _activeTransport;
+        private NetworkLudoAuthorityBehaviour _boundAuthority;
         private bool _navigatedToBoardForMatch;
+        private bool _reconnectInFlight;
 
         public UgsAuthenticationService Auth => _auth;
         public MultiplayerSessionService Sessions => _sessions;
@@ -42,9 +44,10 @@ namespace LudoVibe
         public event Action<OnlineLobbyRosterPayload> OnRosterUpdated;
         public event Action<string> OnOnlineError;
 
-        public OnlineMatchCoordinator(LudoVibeApp app)
+        public OnlineMatchCoordinator(LudoVibeApp app, UgsAuthenticationService sharedAuth = null)
         {
             _app = app;
+            _auth = sharedAuth ?? new UgsAuthenticationService();
             _sessions = new MultiplayerSessionService(_auth);
             _netManager = new NetworkMatchManager(app != null ? app.Events : new MatchEventDispatcher());
 
@@ -146,9 +149,53 @@ namespace LudoVibe
 
         public void OnApplicationPause(bool paused)
         {
-            if (!paused && State == OnlineMatchState.Reconnecting && _sessions.IsInSession && !_sessions.IsHost)
+            if (paused) return;
+
+            if (_sessions.IsInSession && !_sessions.IsHost && State == OnlineMatchState.Reconnecting)
+            {
                 _ = AttemptGuestReconnectAsync();
+            }
+            else if (_sessions.IsInSession && _sessions.IsHost && State == OnlineMatchState.Playing)
+            {
+                // Host resumed from mobile backgrounding (MP-015): verify socket health & resync all guests
+                var nm = MultiplayerBootstrap.ActiveNetworkManager;
+                if (nm == null || !nm.IsListening || _sessions.Authority == null || !_sessions.Authority.IsSpawned)
+                {
+                    HandleMatchAborted("Host network session interrupted while app was backgrounded.");
+                }
+                else
+                {
+                    _sessions.Authority.BroadcastHeartbeatNow();
+                    var serverSession = _sessions.Authority.ServerSession;
+                    if (serverSession != null && serverSession.Engine.IsActive && _sessions.CurrentRoster != null)
+                    {
+                        for (int i = 0; i < _sessions.CurrentRoster.Seats.Count; i++)
+                        {
+                            string pid = _sessions.CurrentRoster.Seats[i].PlayerId;
+                            if (!string.IsNullOrEmpty(pid) && pid != _auth.PlayerId)
+                                serverSession.SendSnapshotToPlayer(pid);
+                        }
+                    }
+                }
+            }
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>
+        /// Developer-only QA trigger (QA-MP-12): deterministically simulates a client transport drop mid-match/mid-animation
+        /// so testers can reproduce and verify snapshot recovery cleanly on physical devices.
+        /// </summary>
+        public void SimulateTransportDropForQa()
+        {
+            if (State != OnlineMatchState.Playing) return;
+            if (_activeTransport is LocalMatchTransport local)
+            {
+                local.SetSimulatedConnectivity(false);
+                return;
+            }
+            _netManager.Recovery.NotifyDisconnected();
+        }
+#endif
 
         private void BindNgoTransport(NetworkLudoAuthorityBehaviour authBeh, string localPlayerId)
         {
@@ -159,20 +206,44 @@ namespace LudoVibe
 
             var ngoTransport = new NgoMatchTransport(nm, authBeh, localPlayerId);
             _activeTransport = ngoTransport;
-            _netManager.BindTransport(ngoTransport);
+            _netManager.IsHostLoopback = _sessions.IsHost;
+            bool matchAlreadyStarted = _sessions.CurrentRoster != null && _sessions.CurrentRoster.MatchStarted;
+            _netManager.BindTransport(ngoTransport, requestInitialSnapshot: matchAlreadyStarted);
+            if (LocalSeatColor.HasValue)
+                _netManager.SetAssignedSeat(_sessions.CurrentRoster?.ActiveMatchId, LocalSeatColor.Value);
 
             authBeh.OnClientEmojiReceived -= HandleClientEmoji;
             authBeh.OnClientEmojiReceived += HandleClientEmoji;
+            _boundAuthority = authBeh;
         }
 
         private void UnbindActiveTransport()
         {
+            if (_boundAuthority != null)
+            {
+                _boundAuthority.OnClientEmojiReceived -= HandleClientEmoji;
+                _boundAuthority = null;
+            }
             if (_sessions.Authority != null)
                 _sessions.Authority.OnClientEmojiReceived -= HandleClientEmoji;
 
             _netManager.UnbindTransport();
             if (_activeTransport is IDisposable disp) disp.Dispose();
             _activeTransport = null;
+        }
+
+        public void RebindAuthorityAfterReconnect(NetworkLudoAuthorityBehaviour newAuthority)
+        {
+            if (newAuthority == null) return;
+            if (_boundAuthority != null && _boundAuthority != newAuthority)
+                _boundAuthority.OnClientEmojiReceived -= HandleClientEmoji;
+
+            newAuthority.OnClientEmojiReceived -= HandleClientEmoji;
+            newAuthority.OnClientEmojiReceived += HandleClientEmoji;
+            _boundAuthority = newAuthority;
+
+            if (_activeTransport is NgoMatchTransport ngoTransport)
+                ngoTransport.BindAuthority(newAuthority);
         }
 
         private void HandleRosterUpdated(OnlineLobbyRosterPayload roster)
@@ -195,11 +266,17 @@ namespace LudoVibe
         {
             if (pkt == null) return;
 
-            if (pkt.Type == AuthoritativePacketType.SnapshotSync && !_navigatedToBoardForMatch && LocalSeatColor.HasValue)
+            if (pkt.Type == AuthoritativePacketType.SnapshotSync)
             {
-                _navigatedToBoardForMatch = true;
-                SetState(OnlineMatchState.Playing);
-                _app?.EnterOnlineLudoMatch(_netManager, LocalSeatColor.Value);
+                if (!LocalSeatColor.HasValue && _netManager.AssignedSeatColor.HasValue)
+                    LocalSeatColor = _netManager.AssignedSeatColor;
+
+                if (!_navigatedToBoardForMatch && LocalSeatColor.HasValue)
+                {
+                    _navigatedToBoardForMatch = true;
+                    SetState(OnlineMatchState.Playing);
+                    _app?.EnterOnlineLudoMatch(_netManager, LocalSeatColor.Value);
+                }
             }
             else if (pkt.Type == AuthoritativePacketType.MatchSettled)
             {
@@ -233,9 +310,21 @@ namespace LudoVibe
 
         private async Task AttemptGuestReconnectAsync()
         {
-            bool ok = await _sessions.TryReconnectSessionAsync();
-            if (ok && _activeTransport != null && _activeTransport.IsConnected)
-                _activeTransport.RequestSnapshot(_activeTransport.LocalPlayerId);
+            if (_reconnectInFlight) return;
+            _reconnectInFlight = true;
+            try
+            {
+                bool ok = await _sessions.TryReconnectSessionAsync();
+                if (ok && _sessions.Authority != null)
+                    RebindAuthorityAfterReconnect(_sessions.Authority);
+
+                if (ok && _activeTransport != null && _activeTransport.IsConnected)
+                    _activeTransport.RequestSnapshot(_activeTransport.LocalPlayerId);
+            }
+            finally
+            {
+                _reconnectInFlight = false;
+            }
         }
 
         private void HandleSessionClosed(string reason)

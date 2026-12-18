@@ -199,28 +199,55 @@ namespace LudoVibe
 
                 if (CloudReady && LiveOpsEnabled)
                 {
-                    string cloudJson = await PlayerSave.LoadAsync<string>(null);
-                    if (!string.IsNullOrEmpty(cloudJson))
-                    {
-                        var cloud = JsonUtility.FromJson<PlayerSaveData>(cloudJson);
-                        if (cloud != null && ApplyCloudMerge(cloud))
-                        {
-                            if (_usePlayerPrefs)
-                            {
-                                PlayerPrefs.SetString(PrefsKey, JsonUtility.ToJson(Data));
-                                PlayerPrefs.Save();
-                            }
-                            EnqueueCloudSync();
-                            OnStateChanged?.Invoke();
-                            OnCoinsChanged?.Invoke(Data.Coins);
-                        }
-                    }
+                    await PullAndMergeCloudSaveAsync();
                 }
             }
             catch (Exception e)
             {
                 Debug.LogWarning($"[LudoVibe] Live services fallback to local: {e.Message}");
             }
+        }
+
+        public async Task PullAndMergeCloudSaveAsync()
+        {
+            if (!Application.isPlaying) return;
+            try
+            {
+                string cloudJson = await PlayerSave.LoadAsync<string>(null);
+                if (!string.IsNullOrEmpty(cloudJson))
+                {
+                    var cloud = JsonUtility.FromJson<PlayerSaveData>(cloudJson);
+                    if (cloud != null && ApplyCloudMerge(cloud))
+                    {
+                        if (_usePlayerPrefs)
+                        {
+                            PlayerPrefs.SetString(PrefsKey, JsonUtility.ToJson(Data));
+                            PlayerPrefs.Save();
+                        }
+                        EnqueueCloudSync();
+                        OnStateChanged?.Invoke();
+                        OnCoinsChanged?.Invoke(Data.Coins);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[LudoVibe] Cloud save pull skipped: {e.Message}");
+            }
+        }
+
+        public void ResetLocalProgressAfterAccountDeletion()
+        {
+            CloudReady = false;
+            Data = new PlayerSaveData();
+            Sanitize();
+            if (_usePlayerPrefs)
+            {
+                PlayerPrefs.DeleteKey(PrefsKey);
+                PlayerPrefs.Save();
+            }
+            OnStateChanged?.Invoke();
+            OnCoinsChanged?.Invoke(Data.Coins);
         }
 
         /// <summary>

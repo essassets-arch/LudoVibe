@@ -19,6 +19,7 @@ namespace LudoVibe
 
         public event Action<AuthoritativePacket> OnPacketReceived;
         public event Action<bool> OnTransportConnectivityChanged;
+        public event Action OnHeartbeatReceived;
 
         public NgoMatchTransport(NetworkManager networkManager, NetworkLudoAuthorityBehaviour authority, string localPlayerId)
         {
@@ -34,10 +35,16 @@ namespace LudoVibe
         public void BindAuthority(NetworkLudoAuthorityBehaviour authority)
         {
             if (_authority != null)
+            {
                 _authority.OnClientPacketReceived -= HandleClientPacket;
+                _authority.OnClientPingReceived -= HandleClientPing;
+            }
             _authority = authority;
             if (_authority != null)
+            {
                 _authority.OnClientPacketReceived += HandleClientPacket;
+                _authority.OnClientPingReceived += HandleClientPing;
+            }
         }
 
         public void SendCommand(string senderPlayerId, GameCommand command)
@@ -64,6 +71,12 @@ namespace LudoVibe
         {
             if (_disposed || pkt == null) return;
             OnPacketReceived?.Invoke(pkt);
+        }
+
+        private void HandleClientPing()
+        {
+            if (_disposed) return;
+            OnHeartbeatReceived?.Invoke();
         }
 
         private void HandleNgoClientConnected(ulong clientId)
@@ -94,6 +107,7 @@ namespace LudoVibe
             if (_authority != null)
             {
                 _authority.OnClientPacketReceived -= HandleClientPacket;
+                _authority.OnClientPingReceived -= HandleClientPing;
                 _authority = null;
             }
             if (_networkManager != null)

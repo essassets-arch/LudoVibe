@@ -44,11 +44,22 @@ namespace LudoVibe
         private const string PropAvatar = "avatar";
         private const string PropSkin = "skin";
         private const string PropReady = "ready";
+        public const int SessionRequestTimeoutMs = 15000;
+
+        private static async Task<T> WithTimeoutAsync<T>(Task<T> task, int timeoutMs, string timeoutMessage)
+        {
+            var delayTask = Task.Delay(timeoutMs);
+            var completed = await Task.WhenAny(task, delayTask);
+            if (completed == delayTask)
+                throw new TimeoutException(timeoutMessage);
+            return await task;
+        }
 
         private readonly UgsAuthenticationService _auth;
         private ISession _session;
         private NetworkLudoAuthorityBehaviour _authority;
         private OnlineLobbyRosterPayload _roster = new OnlineLobbyRosterPayload();
+        private string _localReconnectNonce = string.Empty;
         private bool _isTransitioningMatchStart;
         private bool _isShuttingDown;
 
@@ -128,7 +139,10 @@ namespace LudoVibe
                     PlayerProperties = BuildPlayerProps(displayName, avatarIndex, tokenSkin, ready: false)
                 }.WithRelayNetwork();
 
-                IHostSession hostSession = await MultiplayerService.Instance.CreateSessionAsync(opts);
+                IHostSession hostSession = await WithTimeoutAsync(
+                    MultiplayerService.Instance.CreateSessionAsync(opts),
+                    SessionRequestTimeoutMs,
+                    "Creating private room timed out. Please check your internet connection.");
                 _session = hostSession;
                 _isShuttingDown = false;
                 SubscribeSessionEvents(_session);
@@ -182,7 +196,10 @@ namespace LudoVibe
                     PlayerProperties = BuildPlayerProps(displayName, avatarIndex, tokenSkin, ready: false)
                 };
 
-                _session = await MultiplayerService.Instance.JoinSessionByCodeAsync(cleanCode, joinOpts);
+                _session = await WithTimeoutAsync(
+                    MultiplayerService.Instance.JoinSessionByCodeAsync(cleanCode, joinOpts),
+                    SessionRequestTimeoutMs,
+                    "Joining private room timed out. Please check your internet connection.");
                 _isShuttingDown = false;
                 SubscribeSessionEvents(_session);
 
@@ -290,6 +307,18 @@ namespace LudoVibe
                 };
 
                 _authority.StartAuthoritativeMatch(cfg, participants, _roster);
+
+                // Issue cryptographic per-seat reconnect nonces to every connected remote client once match locks (MP-010)
+                var nm = MultiplayerBootstrap.ActiveNetworkManager;
+                if (nm != null && nm.IsServer)
+                {
+                    foreach (var cid in nm.ConnectedClientsIds)
+                    {
+                        if (cid == NetworkManager.ServerClientId) continue;
+                        if (_authority.TryGetPlayerId(cid, out string pid))
+                            _authority.IssueReconnectNonce(pid, cid, sendOverNetwork: true);
+                    }
+                }
                 return new RoomOperationResult(true);
             }
             catch (Exception e)
@@ -307,14 +336,43 @@ namespace LudoVibe
             if (_session == null) return false;
             try
             {
+                var nm = MultiplayerBootstrap.ActiveNetworkManager;
+                if (nm != null)
+                    MultiplayerBootstrap.SetConnectionPayload(nm, _auth.PlayerId, RoomCode, _localReconnectNonce);
+
                 await _session.ReconnectAsync();
-                return true;
+                return await RefreshAuthorityAfterReconnectAsync(6000);
             }
             catch (Exception e)
             {
                 Debug.LogWarning($"[LudoVibe.Online] Session ReconnectAsync failed: {e.Message}");
                 return false;
             }
+        }
+
+        public async Task<bool> RefreshAuthorityAfterReconnectAsync(int timeoutMs = 6000)
+        {
+            var nm = MultiplayerBootstrap.ActiveNetworkManager;
+            int waitedMs = 0;
+            NetworkLudoAuthorityBehaviour fresh = null;
+            while (waitedMs < timeoutMs)
+            {
+                fresh = NetworkLudoAuthorityBehaviour.FindFor(nm) ?? NetworkLudoAuthorityBehaviour.ActiveInstance;
+                if (fresh != null && fresh.IsSpawned)
+                    break;
+                await Task.Delay(50);
+                waitedMs += 50;
+            }
+
+            if (fresh == null || !fresh.IsSpawned)
+                return false;
+
+            if (_authority != null && _authority != fresh)
+                UnbindClientAuthorityEvents(_authority);
+
+            _authority = fresh;
+            BindClientAuthorityEvents(_authority);
+            return true;
         }
 
         public Task LeaveRoomAsync() => LeaveRoomInternalAsync(silent: false);
@@ -328,7 +386,7 @@ namespace LudoVibe
                 var nm = MultiplayerBootstrap.ActiveNetworkManager;
                 UnbindServerTransportEvents(nm);
                 if (_authority != null)
-                    _authority.OnClientRosterReceived -= HandleAuthorityRosterReceived;
+                    UnbindClientAuthorityEvents(_authority);
 
                 if (_session != null)
                 {
@@ -346,6 +404,7 @@ namespace LudoVibe
                 }
 
                 _authority = null;
+                _localReconnectNonce = string.Empty;
                 _roster = new OnlineLobbyRosterPayload();
                 MultiplayerBootstrap.ShutdownNetwork();
                 if (!silent) OnSessionClosed?.Invoke("Left the room.");
@@ -361,30 +420,44 @@ namespace LudoVibe
             if (clientNetworkId == NetworkManager.ServerClientId)
                 return true;
 
-            if (!MultiplayerBootstrap.TryParseConnectionPayload(payload, out _, out string playerId, out string roomCode))
+            if (!MultiplayerBootstrap.TryParseConnectionPayload(payload, out _, out string playerId, out string roomCode, out string reconnectNonce))
                 return false;
             if (_session == null)
                 return false;
             if (!string.IsNullOrEmpty(_session.Code) && !string.Equals(roomCode, _session.Code, StringComparison.OrdinalIgnoreCase))
                 return false;
+            // Reject hijacking an already actively connected player identity
+            if (_authority != null && _authority.IsPlayerActivelyConnected(playerId, clientNetworkId))
+                return false;
+
             if (_roster != null && _roster.MatchStarted)
             {
                 // Allow ONLY original seated human players to reconnect during an active match
                 bool seated = _roster.Seats.Exists(s => s.PlayerId == playerId);
                 if (!seated) return false;
+
+                // Enforce cryptographic single-use reconnect nonce if issued for this seat (MP-010 / SEC-004)
+                if (_authority != null && _authority.HasIssuedReconnectNonce(playerId) &&
+                    !_authority.ValidateAndConsumeReconnectNonce(playerId, reconnectNonce))
+                {
+                    Debug.LogWarning($"[LudoVibe.Online] Rejected active-match reconnect for {playerId}: missing/replayed reconnect nonce.");
+                    return false;
+                }
             }
-            else if (!_session.HasPlayer(playerId))
+            else
             {
-                return false;
+                bool knownMember = _session.HasPlayer(playerId);
+                int maxPlayers = _session.MaxPlayers > 0 ? _session.MaxPlayers : 4;
+                int observedCount = Math.Max(
+                    _session.Players != null ? _session.Players.Count : 0,
+                    _authority != null ? _authority.ActiveConnectedCount : 0);
+                if (!knownMember && observedCount >= maxPlayers)
+                    return false;
             }
 
-            if (_authority != null)
-            {
-                if (_roster != null && _roster.MatchStarted)
-                    _authority.NotifyClientReconnectedOnServer(clientNetworkId, playerId);
-                else
-                    _authority.BindClientIdentity(clientNetworkId, playerId);
-            }
+            // Bind identity only during connection approval; NEVER invoke RPCs before NGO finishes connecting.
+            // Single reconnect sync is issued in OnServerNgoClientConnected once the client is live.
+            _authority?.BindClientIdentity(clientNetworkId, playerId);
             return true;
         }
 
@@ -410,12 +483,19 @@ namespace LudoVibe
             if (_roster != null && _roster.MatchStarted)
             {
                 if (_authority.TryGetPlayerId(clientId, out string pid))
+                {
                     _authority.NotifyClientReconnectedOnServer(clientId, pid);
+                    // Rotate fresh cryptographic reconnect nonce after successful reconnect (MP-010)
+                    if (clientId != NetworkManager.ServerClientId)
+                        _authority.IssueReconnectNonce(pid, clientId, sendOverNetwork: true);
+                }
             }
             else
             {
                 RebuildHostRoster(_session != null ? _session.MaxPlayers : 4, matchStarted: false, activeMatchId: string.Empty);
                 _authority.SendDirectRoster(clientId, _roster);
+                if (clientId != NetworkManager.ServerClientId && _authority.TryGetPlayerId(clientId, out string pid))
+                    _authority.IssueReconnectNonce(pid, clientId, sendOverNetwork: true);
             }
         }
 
@@ -443,8 +523,25 @@ namespace LudoVibe
             if (authBeh == null) return;
             authBeh.OnClientRosterReceived -= HandleAuthorityRosterReceived;
             authBeh.OnClientRosterReceived += HandleAuthorityRosterReceived;
+            authBeh.OnClientReconnectTokenReceived -= HandleAuthorityReconnectTokenReceived;
+            authBeh.OnClientReconnectTokenReceived += HandleAuthorityReconnectTokenReceived;
             if (authBeh.LatestRoster != null)
                 HandleAuthorityRosterReceived(authBeh.LatestRoster);
+            if (!string.IsNullOrEmpty(authBeh.LatestReconnectToken))
+                HandleAuthorityReconnectTokenReceived(authBeh.LatestReconnectToken);
+        }
+
+        private void UnbindClientAuthorityEvents(NetworkLudoAuthorityBehaviour authBeh)
+        {
+            if (authBeh == null) return;
+            authBeh.OnClientRosterReceived -= HandleAuthorityRosterReceived;
+            authBeh.OnClientReconnectTokenReceived -= HandleAuthorityReconnectTokenReceived;
+        }
+
+        private void HandleAuthorityReconnectTokenReceived(string nonce)
+        {
+            if (!string.IsNullOrEmpty(nonce))
+                _localReconnectNonce = nonce;
         }
 
         private void HandleAuthorityRosterReceived(OnlineLobbyRosterPayload roster)
@@ -454,17 +551,62 @@ namespace LudoVibe
             OnRosterUpdated?.Invoke(_roster);
         }
 
+        public static List<OnlineSeatRosterEntry> BuildDeterministicRosterSeats(
+            IReadOnlyList<OnlineSeatRosterEntry> unsorted,
+            string hostPlayerId,
+            int roomCapacity,
+            bool matchStarted)
+        {
+            var result = new List<OnlineSeatRosterEntry>(4);
+            if (unsorted == null || unsorted.Count == 0) return result;
+
+            for (int i = 0; i < unsorted.Count; i++)
+            {
+                var src = unsorted[i];
+                if (src == null || string.IsNullOrEmpty(src.PlayerId)) continue;
+                result.Add(new OnlineSeatRosterEntry
+                {
+                    PlayerId = src.PlayerId,
+                    DisplayName = OnlineProtocolVersion.SanitizeDisplayName(src.DisplayName),
+                    AvatarIndex = src.AvatarIndex,
+                    TokenSkinId = string.IsNullOrEmpty(src.TokenSkinId) ? "pin" : src.TokenSkinId,
+                    IsHost = src.IsHost || (!string.IsNullOrEmpty(hostPlayerId) && src.PlayerId == hostPlayerId),
+                    IsReady = src.IsReady,
+                    IsConnected = src.IsConnected,
+                    ReplacedByBot = src.ReplacedByBot
+                });
+            }
+
+            // Deterministic ordering: Host always Seat 0, then remaining players by PlayerId (MP-009)
+            result.Sort((a, b) =>
+            {
+                if (a.IsHost != b.IsHost) return a.IsHost ? -1 : 1;
+                return string.CompareOrdinal(a.PlayerId, b.PlayerId);
+            });
+
+            if (result.Count > 4)
+                result.RemoveRange(4, result.Count - 4);
+
+            // In pre-match lobby, use roomCapacity colors so partial 4P rooms never duplicate Yellow across seats (MP-009).
+            // Once match starts, use actual participant count matching LudoEngine seat colors.
+            int colorBasis = matchStarted ? Mathf.Clamp(result.Count, 2, 4) : Mathf.Clamp(roomCapacity, 2, 4);
+            PlayerColor[] assignedOrder = GetSeatColors(colorBasis);
+            for (int i = 0; i < result.Count; i++)
+                result[i].Color = i < assignedOrder.Length ? assignedOrder[i] : PlayerColor.Red;
+
+            return result;
+        }
+
         private void RebuildHostRoster(int capacity, bool matchStarted, string activeMatchId)
         {
             if (_session == null) return;
-            var seats = new List<OnlineSeatRosterEntry>(4);
+            var rawSeats = new List<OnlineSeatRosterEntry>(4);
             var players = _session.Players;
-            PlayerColor[] assignedOrder = GetSeatColors(Mathf.Clamp(players.Count, 2, 4));
 
             for (int i = 0; i < players.Count && i < 4; i++)
             {
                 var p = players[i];
-                string disp = GetProp(p, PropName, $"PLAYER {i + 1}");
+                string disp = OnlineProtocolVersion.SanitizeDisplayName(GetProp(p, PropName, $"PLAYER {i + 1}"));
                 int av = int.TryParse(GetProp(p, PropAvatar, "0"), out int parsedAv) ? parsedAv : 0;
                 string skin = GetProp(p, PropSkin, "pin");
                 bool isReady = GetProp(p, PropReady, "0") == "1";
@@ -476,13 +618,12 @@ namespace LudoVibe
                     if (prev != null) isConnected = prev.IsConnected;
                 }
 
-                seats.Add(new OnlineSeatRosterEntry
+                rawSeats.Add(new OnlineSeatRosterEntry
                 {
                     PlayerId = p.Id,
                     DisplayName = disp,
                     AvatarIndex = av,
                     TokenSkinId = skin,
-                    Color = i < assignedOrder.Length ? assignedOrder[i] : PlayerColor.Red,
                     IsHost = p.Id == _session.Host,
                     IsReady = isReady,
                     IsConnected = isConnected,
@@ -490,10 +631,13 @@ namespace LudoVibe
                 });
             }
 
+            int clampedCap = Mathf.Clamp(capacity, 2, 4);
+            var seats = BuildDeterministicRosterSeats(rawSeats, _session.Host, clampedCap, matchStarted);
+
             _roster = new OnlineLobbyRosterPayload
             {
                 RoomCode = _session.Code ?? string.Empty,
-                Capacity = Mathf.Clamp(capacity, 2, 4),
+                Capacity = clampedCap,
                 MatchStarted = matchStarted,
                 ActiveMatchId = activeMatchId ?? string.Empty,
                 Seats = seats
@@ -580,7 +724,7 @@ namespace LudoVibe
         {
             return new Dictionary<string, PlayerProperty>
             {
-                [PropName]   = new PlayerProperty(string.IsNullOrWhiteSpace(displayName) ? "PLAYER" : displayName.Trim()),
+                [PropName]   = new PlayerProperty(OnlineProtocolVersion.SanitizeDisplayName(displayName)),
                 [PropAvatar] = new PlayerProperty(avatarIdx.ToString()),
                 [PropSkin]   = new PlayerProperty(string.IsNullOrEmpty(skin) ? "pin" : skin),
                 [PropReady]  = new PlayerProperty(ready ? "1" : "0")

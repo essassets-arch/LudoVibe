@@ -21,6 +21,7 @@ namespace LudoVibe
         public bool IsHuman;
         public bool IsLocalOwner;
         public int AvatarIndex;
+        public string TokenSkinId = "pin";
         // -1 = in yard, 0..50 = outer track, 51..55 = home lane, 56 = finished
         public int[] Tokens = { -1, -1, -1, -1 };
 
@@ -66,6 +67,7 @@ namespace LudoVibe
                 IsHuman = IsHuman,
                 IsLocalOwner = IsLocalOwner,
                 AvatarIndex = AvatarIndex,
+                TokenSkinId = string.IsNullOrEmpty(TokenSkinId) ? "pin" : TokenSkinId,
                 Tokens = new[] { Tokens[0], Tokens[1], Tokens[2], Tokens[3] }
             };
         }
@@ -130,6 +132,13 @@ namespace LudoVibe
     }
 
     [Serializable]
+    public sealed class SeatBindingSnapshot
+    {
+        public string PlayerId;
+        public PlayerColor Color;
+    }
+
+    [Serializable]
     public sealed class LudoMatchSnapshot
     {
         public string MatchId;
@@ -149,6 +158,8 @@ namespace LudoVibe
         public BotDifficulty BotDifficulty;
         public LudoRuleSet RuleSet;
         public List<LudoPlayerState> Players = new List<LudoPlayerState>();
+        public List<SeatBindingSnapshot> SeatBindings = new List<SeatBindingSnapshot>();
+        public float TurnRemainingSeconds = -1f;
     }
 
     /// <summary>
@@ -847,6 +858,46 @@ namespace LudoVibe
             for (int i = 0; i < snap.Players.Count; i++)
                 Players.Add(snap.Players[i].Clone());
             return true;
+        }
+
+        /// <summary>
+        /// Deterministic 32-bit FNV-1a digest of authoritative board state (excluding viewer-local fields like IsLocalOwner).
+        /// Enables O(1) client-side desync detection on every incremental RollApplied/MoveApplied packet (MP-014).
+        /// </summary>
+        public uint ComputeStateHash()
+        {
+            unchecked
+            {
+                const uint offsetBasis = 2166136261u;
+                const uint prime = 16777619u;
+                uint h = offsetBasis;
+
+                void Mix(int v)
+                {
+                    h ^= (uint)(v & 0xFF); h *= prime;
+                    h ^= (uint)((v >> 8) & 0xFF); h *= prime;
+                    h ^= (uint)((v >> 16) & 0xFF); h *= prime;
+                    h ^= (uint)((v >> 24) & 0xFF); h *= prime;
+                }
+
+                Mix(IsActive ? 1 : 0);
+                Mix((int)Phase);
+                Mix(TurnIndex);
+                Mix(DiceValue);
+                Mix(SixStreak);
+                Mix(TurnNumber);
+                Mix(StateVersion);
+                Mix(Players.Count);
+                for (int i = 0; i < Players.Count; i++)
+                {
+                    var p = Players[i];
+                    Mix((int)p.Color);
+                    Mix(p.IsBot ? 1 : 0);
+                    for (int t = 0; t < 4; t++)
+                        Mix(p.Tokens[t]);
+                }
+                return h == 0u ? 1u : h;
+            }
         }
     }
 }

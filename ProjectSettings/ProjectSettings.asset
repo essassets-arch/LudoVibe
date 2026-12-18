@@ -723,11 +723,11 @@ PlayerSettings:
   activeInputHandler: 1
   windowsGamepadBackendHint: 0
   enableDirectStorage: 0
-  cloudProjectId: 4514b9a4-4332-42e9-aa89-a49cca43449c
+  cloudProjectId: 8946862a-0fd6-4685-a1f7-f493817af275
   framebufferDepthMemorylessMode: 0
   qualitySettingsNames: []
   projectName: LudoVibe
-  organizationId: unity_f053840737d34fb3f9f7
+  organizationId: emperorsmartsolutions
   cloudEnabled: 0
   legacyClampBlendShapeWeights: 0
   hmiLoadingImage: {fileID: 0}

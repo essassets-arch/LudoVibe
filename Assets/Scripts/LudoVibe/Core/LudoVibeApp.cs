@@ -49,8 +49,10 @@ namespace LudoVibe
         public MatchRecoveryManager Recovery { get; private set; }
         public MatchEventDispatcher Events { get; private set; }
         public GameplayAnalytics Analytics { get; private set; }
+        public UgsAuthenticationService Auth { get; private set; }
         public OnlineMatchCoordinator Online { get; private set; }
         public OnlineRoomOverlay OnlineOverlay => _onlineOverlay;
+        public AuthLoginOverlay AuthOverlay => _authOverlay;
         public IAdService Ads { get; set; }
         public IIapService Iap { get; set; }
 
@@ -85,6 +87,7 @@ namespace LudoVibe
         private readonly Dictionary<ScreenId, GameObject> _screens = new Dictionary<ScreenId, GameObject>();
         private readonly MatchSetupConfig _setupConfig = new MatchSetupConfig();
         private OnlineRoomOverlay _onlineOverlay;
+        private AuthLoginOverlay _authOverlay;
 
         private float _timerShort = 10540f;  // 02:55:40
         private float _timerLong  = 43194f;  // 11h 59m 54s
@@ -109,7 +112,8 @@ namespace LudoVibe
             Recovery = new MatchRecoveryManager();
             Events = new MatchEventDispatcher();
             Analytics = new GameplayAnalytics();
-            Online = new OnlineMatchCoordinator(this);
+            Auth = new UgsAuthenticationService();
+            Online = new OnlineMatchCoordinator(this, Auth);
             Ads = ServiceProviderFactory.CreateDefaultAdService();
             Iap = ServiceProviderFactory.CreateDefaultIapService();
             Debug.Log($"[LudoVibe] Providers initialized: Ads={Ads.ProviderName} ({Ads.Availability}), Iap={Iap.ProviderName} ({Iap.Availability})");
@@ -140,8 +144,22 @@ namespace LudoVibe
             }
             RefreshAllViews();
             if (SuppressLiveServicesForTests) return;
+
+            await PlayerAuthentication.ServicesReady;
+            if (this == null) return;
+
+            if (Auth.IsSignedIn)
+            {
+                await Auth.RefreshAccountKindAsync();
+            }
+            else if (Auth.NeedsWelcomeChoice)
+            {
+                OpenAuthLogin(isWelcomeMode: true);
+            }
+
             await State.InitializeLiveServicesAsync();
             if (this == null) return; // Scene may have been unloaded while awaiting network
+            await Auth.RefreshAccountKindAsync();
             EnforceLiveOpsModalGate();
             RefreshAllViews();
         }
@@ -395,15 +413,110 @@ namespace LudoVibe
 
         private void EnsureOnlineOverlay()
         {
-            if (_onlineOverlay != null || portraitViewport == null) return;
-            var go = new GameObject("OnlineRoomOverlay", typeof(RectTransform));
+            if (_onlineOverlay == null && portraitViewport != null)
+            {
+                var go = new GameObject("OnlineRoomOverlay", typeof(RectTransform));
+                go.transform.SetParent(portraitViewport, false);
+                var rt = go.GetComponent<RectTransform>();
+                UiKit.StretchFill(rt);
+                _onlineOverlay = go.AddComponent<OnlineRoomOverlay>();
+                _onlineOverlay.Build(rt);
+                _onlineOverlay.BindRuntime(this, Online);
+            }
+            EnsureAuthOverlay();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            EnsureDiagnosticsOverlay();
+#endif
+        }
+
+        private void EnsureAuthOverlay()
+        {
+            if (_authOverlay != null || portraitViewport == null) return;
+            var go = new GameObject("AuthLoginOverlay", typeof(RectTransform));
             go.transform.SetParent(portraitViewport, false);
             var rt = go.GetComponent<RectTransform>();
             UiKit.StretchFill(rt);
-            _onlineOverlay = go.AddComponent<OnlineRoomOverlay>();
-            _onlineOverlay.Build(rt);
-            _onlineOverlay.BindRuntime(this, Online);
+            _authOverlay = go.AddComponent<AuthLoginOverlay>();
+            _authOverlay.Build(rt);
+            _authOverlay.BindRuntime(this, Auth);
         }
+
+        public void OpenAuthLogin(bool isWelcomeMode = false)
+        {
+            EnsureAuthOverlay();
+            _authOverlay?.Open(isWelcomeMode);
+        }
+
+        public async void StartLinkOrSignInWithGoogle()
+        {
+            EnsureAuthOverlay();
+            if (Auth == null) return;
+            if (!Auth.IsSignedIn)
+            {
+                _authOverlay?.Open(isWelcomeMode: false);
+                return;
+            }
+            ShowToast("Opening Google sign-in...");
+            var res = await Auth.LinkGuestWithGoogleAsync();
+            if (this == null) return;
+            if (res.Succeeded)
+            {
+                if (!string.IsNullOrWhiteSpace(res.SuggestedDisplayName) &&
+                    string.Equals(State.Data.PlayerName, "SUPER PLAYER", StringComparison.OrdinalIgnoreCase))
+                    State.SetProfile(res.SuggestedDisplayName, State.Data.AvatarIndex);
+                if (!SuppressLiveServicesForTests)
+                    await State.PullAndMergeCloudSaveAsync();
+                ShowToast(res.UserMessage);
+                RefreshAllViews();
+            }
+            else if (res.AccountAlreadyLinked)
+            {
+                _authOverlay?.ShowAccountAlreadyLinkedPrompt(res.PendingGoogleIdToken, res.SuggestedDisplayName, res.Email);
+            }
+            else
+            {
+                ShowToast(res.UserMessage);
+            }
+        }
+
+        public void RequestSignOut()
+        {
+            if (Auth == null) return;
+            EnsureAuthOverlay();
+            if (Auth.IsGuest)
+            {
+                _authOverlay?.ShowConfirmSignOutGuestPrompt();
+                return;
+            }
+            if (Auth.SignOut(allowGuestCredentialClear: false))
+            {
+                ShowToast("Signed out of Google.");
+                RefreshAllViews();
+                _authOverlay?.Open(isWelcomeMode: true);
+            }
+        }
+
+        public void RequestDeleteAccount()
+        {
+            EnsureAuthOverlay();
+            _authOverlay?.ShowConfirmDeleteAccountPrompt();
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private OnlineDiagnosticsOverlay _diagnosticsOverlay;
+        public OnlineDiagnosticsOverlay DiagnosticsOverlay => _diagnosticsOverlay;
+
+        private void EnsureDiagnosticsOverlay()
+        {
+            if (_diagnosticsOverlay != null || portraitViewport == null) return;
+            var go = new GameObject("OnlineDiagnosticsOverlay", typeof(RectTransform));
+            go.transform.SetParent(portraitViewport, false);
+            var rt = go.GetComponent<RectTransform>();
+            UiKit.StretchFill(rt);
+            _diagnosticsOverlay = go.AddComponent<OnlineDiagnosticsOverlay>();
+            _diagnosticsOverlay.Build(rt, Online);
+        }
+#endif
 
         public void OpenOnlineLobby()
         {
@@ -1029,6 +1142,16 @@ namespace LudoVibe
 
         public void HandleBackPress()
         {
+            if (_authOverlay != null && _authOverlay.IsOpen)
+            {
+                _authOverlay.HandleBackPress();
+                return;
+            }
+            if (_onlineOverlay != null && _onlineOverlay.IsOpen)
+            {
+                _onlineOverlay.HandleBackPress();
+                return;
+            }
             if (Modals.ActiveModal != ModalId.None)
             {
                 if (Modals.ActiveModal == ModalId.Victory) { Modals.Close(true); LeaveActiveMatchToLobby(); }

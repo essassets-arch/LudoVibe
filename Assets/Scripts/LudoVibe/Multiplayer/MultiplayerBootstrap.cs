@@ -65,18 +65,24 @@ namespace LudoVibe
             return nm;
         }
 
-        public static void SetConnectionPayload(NetworkManager nm, string playerId, string roomCode)
+        public static void SetConnectionPayload(NetworkManager nm, string playerId, string roomCode, string reconnectNonce = null)
         {
             if (nm == null || nm.NetworkConfig == null) return;
-            string token = $"{OnlineProtocolVersion.WireProtocolVersion}|{playerId ?? string.Empty}|{roomCode ?? string.Empty}";
+            string token = string.IsNullOrEmpty(reconnectNonce)
+                ? $"{OnlineProtocolVersion.WireProtocolVersion}|{playerId ?? string.Empty}|{roomCode ?? string.Empty}"
+                : $"{OnlineProtocolVersion.WireProtocolVersion}|{playerId ?? string.Empty}|{roomCode ?? string.Empty}|{reconnectNonce}";
             nm.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(token);
         }
 
         public static bool TryParseConnectionPayload(byte[] payload, out int protocolVersion, out string playerId, out string roomCode)
+            => TryParseConnectionPayload(payload, out protocolVersion, out playerId, out roomCode, out _);
+
+        public static bool TryParseConnectionPayload(byte[] payload, out int protocolVersion, out string playerId, out string roomCode, out string reconnectNonce)
         {
             protocolVersion = 0;
             playerId = string.Empty;
             roomCode = string.Empty;
+            reconnectNonce = string.Empty;
             if (payload == null || payload.Length == 0 || payload.Length > 512) return false;
             try
             {
@@ -86,6 +92,7 @@ namespace LudoVibe
                 if (!int.TryParse(parts[0], out protocolVersion)) return false;
                 playerId = parts[1] ?? string.Empty;
                 roomCode = parts.Length >= 3 ? (parts[2] ?? string.Empty) : string.Empty;
+                reconnectNonce = parts.Length >= 4 ? (parts[3] ?? string.Empty) : string.Empty;
                 return protocolVersion == OnlineProtocolVersion.WireProtocolVersion && !string.IsNullOrEmpty(playerId);
             }
             catch
@@ -105,7 +112,7 @@ namespace LudoVibe
             }
             RegisterAuthorityPrefabIfNeeded(nm);
 
-            var existing = UnityEngine.Object.FindAnyObjectByType<NetworkLudoAuthorityBehaviour>();
+            var existing = NetworkLudoAuthorityBehaviour.FindFor(nm);
             if (existing != null && existing.IsSpawned)
                 return existing;
 
@@ -124,7 +131,7 @@ namespace LudoVibe
 
         private static void RegisterAuthorityPrefabIfNeeded(NetworkManager nm)
         {
-            if (_prefabRegistered || nm == null) return;
+            if (nm == null) return;
             var prefab = LoadAuthorityPrefab();
             if (prefab == null) return;
 
