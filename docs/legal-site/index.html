@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LUDORA — Privacy Policy, Terms of Service &amp; Account Deletion | Emperor Smart Solutions</title>
+  <meta name="description" content="Official Support, Privacy Policy, Terms of Service, and Account Deletion instructions for LUDORA (com.emperorsmartsolutions.ludora) by Emperor Smart Solutions.">
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --ink: #102040;
+      --muted: #4b5c7a;
+      --accent: #1449b8;
+      --accent-hover: #0e3891;
+      --gold: #c98d00;
+      --gold-bright: #ffe36e;
+      --border: #e3dfd5;
+      --danger-bg: #fff5f5;
+      --danger-border: #f3c4c4;
+      --danger-ink: #8f1d1d;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--ink);
+      color: #ffffff;
+      border-bottom: 3px solid var(--gold);
+      box-shadow: 0 4px 18px rgba(16, 32, 64, 0.16);
+    }
+
+    .topbar-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: #ffffff;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #2768f5, #0e2e78);
+      border: 2px solid #ffd84d;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: var(--gold-bright);
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      display: block;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      line-height: 1.15;
+    }
+
+    .brand-sub {
+      display: block;
+      font-size: 12px;
+      color: #b9cceb;
+      font-weight: 500;
+    }
+
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    nav a {
+      color: #dce8ff;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 4px 2px;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    nav a:hover,
+    nav a.active,
+    nav a[aria-current="location"] {
+      color: var(--gold-bright);
+      border-bottom-color: var(--gold-bright);
+    }
+
+    main {
+      max-width: 880px;
+      margin: 32px auto 64px;
+      padding: 0 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .doc-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 36px 40px;
+      box-shadow: 0 6px 24px rgba(16, 32, 64, 0.05);
+      scroll-margin-top: 96px;
+    }
+
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 8px;
+    }
+
+    h1 {
+      font-size: 30px;
+      line-height: 1.25;
+      margin: 0 0 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .section-title {
+      font-size: 26px;
+      line-height: 1.25;
+      margin: 0 0 10px;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .meta {
+      font-size: 14px;
+      color: var(--muted);
+      margin: 0 0 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h2 {
+      font-size: 19px;
+      margin: 28px 0 10px;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+
+    h3 {
+      font-size: 16px;
+      margin: 18px 0 6px;
+      color: var(--ink);
+    }
+
+    p {
+      margin: 0 0 14px;
+      font-size: 16px;
+    }
+
+    ul, ol {
+      margin: 0 0 16px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 8px;
+      font-size: 16px;
+    }
+
+    a {
+      color: var(--accent);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92em;
+      background: #f1f4fa;
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: var(--ink);
+    }
+
+    .callout {
+      background: #f0f5ff;
+      border: 1px solid #cdddfa;
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin: 20px 0;
+    }
+
+    .callout-danger {
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      border-left: 4px solid var(--danger-ink);
+      color: var(--danger-ink);
+    }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin: 22px 0 26px;
+    }
+
+    .link-card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      background: #fbfaf7;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .link-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(20, 73, 184, 0.08);
+    }
+
+    .link-card strong {
+      display: block;
+      font-size: 17px;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+
+    .link-card span {
+      display: block;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .table-wrap {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin: 16px 0 22px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0;
+      font-size: 15px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: #f7f8fb;
+      font-weight: 700;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .btn {
+      display: inline-block;
+      background: var(--accent);
+      color: #ffffff;
+      text-decoration: none;
+      text-align: center;
+      font-weight: 600;
+      font-size: 15px;
+      padding: 11px 20px;
+      border-radius: 8px;
+      border: 0;
+      cursor: pointer;
+      margin-top: 6px;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    .btn:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid #b9c5dc;
+    }
+
+    .btn-outline:hover {
+      background: #edf2fb;
+    }
+
+    footer {
+      max-width: 880px;
+      margin: 0 auto 48px;
+      padding: 0 24px;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .link-btn {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: var(--accent);
+      font: inherit;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    /* Non-blocking privacy preference notice */
+    .consent-bar {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      z-index: 80;
+      max-width: 848px;
+      margin: 0 auto;
+      background: var(--ink);
+      color: #f3f7ff;
+      border: 1px solid #2c4a82;
+      border-radius: 12px;
+      padding: 16px 20px;
+      box-shadow: 0 12px 32px rgba(10, 22, 48, 0.35);
+      display: none;
+    }
+
+    .consent-bar.visible {
+      display: block;
+    }
+
+    .consent-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 18px;
+    }
+
+    .consent-text {
+      flex: 1 1 360px;
+      font-size: 14px;
+      margin: 0;
+      color: #dce8ff;
+    }
+
+    .consent-text a {
+      color: var(--gold-bright);
+    }
+
+    .consent-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .c-btn {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .c-btn-primary {
+      background: var(--gold-bright);
+      color: var(--ink);
+    }
+
+    .c-btn-secondary {
+      background: #1d3669;
+      color: #ffffff;
+      border-color: #3a5fa3;
+    }
+
+    .c-btn-ghost {
+      background: transparent;
+      color: #dce8ff;
+      border-color: #4f70ad;
+    }
+
+    .prefs-panel {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid #2b4578;
+      display: none;
+    }
+
+    .prefs-panel.open {
+      display: block;
+    }
+
+    .pref-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      font-size: 13.5px;
+    }
+
+    .pref-item small {
+      display: block;
+      color: #b4c8ea;
+      font-size: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .topbar-inner {
+        padding: 10px 16px;
+        gap: 8px;
+      }
+      nav {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 14px;
+      }
+      nav::-webkit-scrollbar {
+        display: none;
+      }
+      nav a {
+        font-size: 13.5px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      main {
+        margin: 20px auto 48px;
+        padding: 0 14px;
+        gap: 20px;
+      }
+      .doc-card {
+        padding: 24px 18px;
+        scroll-margin-top: 136px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      .section-title {
+        font-size: 22px;
+      }
+      table {
+        font-size: 13.5px;
+        min-width: 480px;
+      }
+      th, td {
+        padding: 9px 10px;
+      }
+      .btn {
+        font-size: 14px;
+        width: 100%;
+      }
+      footer {
+        padding: 0 16px;
+      }
+      .consent-bar {
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        padding: 14px 16px;
+      }
+      .consent-actions {
+        width: 100%;
+      }
+      .c-btn {
+        flex: 1 1 auto;
+        text-align: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#overview">
+        <span class="brand-mark">L</span>
+        <span>
+          <span class="brand-title">LUDORA</span>
+          <span class="brand-sub">Emperor Smart Solutions</span>
+        </span>
+      </a>
+      <nav aria-label="Legal navigation">
+        <a href="#overview" class="active" aria-current="location">Overview</a>
+        <a href="#privacy">Privacy Policy</a>
+        <a href="#terms">Terms of Service</a>
+        <a href="#delete-account">Delete Account</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== 1. OVERVIEW & SUPPORT ==================== -->
+    <section id="overview" class="doc-card" aria-labelledby="overview-heading">
+      <p class="eyebrow">Official Support &amp; Legal Hub</p>
+      <h1 id="overview-heading">LUDORA &mdash; Privacy, Terms &amp; Account Management</h1>
+      <p class="meta">
+        App Package: <code>com.emperorsmartsolutions.ludora</code> &middot;
+        Developer: <strong>Emperor Smart Solutions</strong> &middot;
+        Edition: <strong>v1.0 Free Play</strong>
+      </p>
+
+      <p>
+        <strong>LUDORA</strong> is a casual family board game featuring Classic Ludo (vs Computer, Local Pass &amp; Play, Free Practice, and Private Friend Rooms) and Snake &amp; Ladder. Version 1.0 ships as a completely free play edition with zero forced ads, zero in-app purchases, and zero real-money wagering.
+      </p>
+
+      <div class="grid-cards">
+        <a class="link-card" href="#privacy">
+          <strong>Privacy Policy</strong>
+          <span>What information LUDORA collects, how cloud backup works, and your data rights.</span>
+        </a>
+        <a class="link-card" href="#terms">
+          <strong>Terms of Service</strong>
+          <span>Fair play rules, virtual coin terms, and private online room guidelines.</span>
+        </a>
+        <a class="link-card" href="#delete-account">
+          <strong>Delete Account &amp; Data</strong>
+          <span>Instant in-app deletion steps and email deletion request instructions.</span>
+        </a>
+      </div>
+
+      <h2>Player Support &amp; Developer Contact</h2>
+      <p>
+        Need help with your account, saved progress, or reporting a bug? Contact <strong>Emperor Smart Solutions</strong> directly:
+      </p>
+      <p>
+        <strong>Website:</strong> <a href="https://emperorsmartsolutions.com/" target="_blank" rel="noopener">https://emperorsmartsolutions.com/</a><br>
+        <strong>Email:</strong> <a href="mailto:emperorsmartsolutions@gmail.com?subject=LUDORA%20Support">emperorsmartsolutions@gmail.com</a>
+      </p>
+      <p>
+        <a class="btn" href="mailto:emperorsmartsolutions@gmail.com?subject=LUDORA%20Support">Email emperorsmartsolutions@gmail.com</a>
+      </p>
+    </section>
+
+    <!-- ==================== 2. PRIVACY POLICY ==================== -->
+    <section id="privacy" class="doc-card" aria-labelledby="privacy-heading">
+      <p class="eyebrow">Privacy Policy</p>
+      <h2 id="privacy-heading" class="section-title">LUDORA Privacy Policy</h2>
+      <p class="meta">
+        Effective Date: <strong>December 18, 2026</strong> &middot;
+        Developer: <strong>Emperor Smart Solutions</strong> &middot;
+        App ID: <code>com.emperorsmartsolutions.ludora</code>
+      </p>
+
+      <p>
+        Emperor Smart Solutions (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;us&rdquo;) publishes and operates the <strong>LUDORA</strong> mobile and desktop game (&ldquo;LUDORA&rdquo; or &ldquo;the App&rdquo;). This Privacy Policy explains what information LUDORA collects, how it is used and protected, and how you can permanently delete your account and data at any time.
+      </p>
+
+      <h2>1. Information We Collect</h2>
+      <h3>1.1 Offline &amp; Guest Play</h3>
+      <p>
+        You can play LUDORA offline (vs Computer, Local Multiplayer, and Snake &amp; Ladder) or sign in as a <strong>Guest</strong> without entering your name, email address, or phone number. When you play as a Guest, our authentication service assigns a random, non-personal anonymous Player ID so your game progress can be backed up and so you can join private online rooms.
+      </p>
+
+      <h3>1.2 Optional Google Sign-In</h3>
+      <p>
+        If you choose <strong>Continue with Google</strong> or <strong>Link Google</strong> inside Profile, Google provides an identity verification token used solely to sign in and link your LUDORA progress across devices. We may read your Google display name (to suggest a default in-game nickname if you have not chosen one) and display your connected email label inside your own Profile screen. We never sell or share your email address with third-party marketers.
+      </p>
+
+      <h3>1.3 Game Progress &amp; Preferences</h3>
+      <p>
+        Your chosen nickname, selected avatar, virtual coin balance, unlocked dice and token styles, audio settings, and offline match counts (wins and matches played) are saved locally on your device and, when signed in, synced to cloud storage so you do not lose progress when reinstalling or changing devices.
+      </p>
+
+      <h3>1.4 Private Online Rooms &amp; Crash Diagnostics</h3>
+      <ul>
+        <li><strong>Private Multiplayer Rooms:</strong> When you create or join a private friend room using a room code, your device connects through Unity Relay to exchange real-time gameplay actions (dice rolls, token moves, and preset emojis). Temporary network routing information (such as IP address) is processed only during the active session to deliver packets and is not stored by Emperor Smart Solutions after the match ends. Private rooms do not include free-text chat or voice chat.</li>
+        <li><strong>Crash Diagnostics:</strong> If the app encounters an unexpected crash or unhandled exception on a mobile device, non-personal technical diagnostic information (app version, device platform, active game screen, and stack trace) may be sent to Unity Cloud Diagnostics to help us fix stability bugs. Crash diagnostics never include your email address, passwords, or private account tokens.</li>
+      </ul>
+
+      <h3>1.5 Information We Do NOT Collect (v1.0 Free Play Edition)</h3>
+      <p>
+        LUDORA does <strong>not</strong> collect precise or approximate GPS location, contacts, photos, camera, microphone recordings, SMS, call logs, health data, advertising IDs, or payment card details. Version 1.0 contains no third-party advertising networks and no in-app purchases.
+      </p>
+
+      <h2>2. Summary of Data Handling</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Data Category</th>
+              <th>Collected?</th>
+              <th>Purpose</th>
+              <th>Encrypted in Transit</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Anonymous Player ID</td>
+              <td>Yes (when signed in)</td>
+              <td>App functionality &amp; account management</td>
+              <td>Yes (HTTPS / TLS)</td>
+            </tr>
+            <tr>
+              <td>Google Name &amp; Email Label</td>
+              <td>Optional (Google Sign-In only)</td>
+              <td>Cross-device account backup</td>
+              <td>Yes (HTTPS / TLS)</td>
+            </tr>
+            <tr>
+              <td>Game Save Progress</td>
+              <td>Yes (when signed in)</td>
+              <td>Cloud Save sync across devices</td>
+              <td>Yes (HTTPS / TLS)</td>
+            </tr>
+            <tr>
+              <td>Crash Stack Traces</td>
+              <td>Yes (non-personal diagnostics)</td>
+              <td>Bug fixing &amp; app stability</td>
+              <td>Yes (HTTPS / TLS)</td>
+            </tr>
+            <tr>
+              <td>Location / Contacts / Financial / Ads</td>
+              <td>No</td>
+              <td>Not collected</td>
+              <td>N/A</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Service Providers</h2>
+      <ul>
+        <li><strong>Unity Technologies (Unity Gaming Services &amp; Cloud Diagnostics):</strong> Account authentication, cloud save sync, private room relay networking, and crash diagnostics. See <a href="https://unity.com/legal/privacy-policy" target="_blank" rel="noopener">Unity Privacy Policy</a>.</li>
+        <li><strong>Google LLC (Google Sign-In / Android Credential Manager):</strong> Optional Google authentication initiated only when you tap Continue with Google or Link Google. See <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.</li>
+      </ul>
+
+      <h2>4. Data Retention &amp; Your Deletion Rights</h2>
+      <p>
+        We retain your cloud save profile only while your account remains active. Under applicable privacy laws (including India&rsquo;s Digital Personal Data Protection Act and GDPR), you may permanently erase your account and all cloud-saved data at any time:
+      </p>
+      <div class="callout">
+        <strong>Delete Anytime:</strong> Open LUDORA &rarr; tap <strong>Profile</strong> &rarr; tap <strong>DELETE</strong> &rarr; confirm permanent deletion, or jump to the <a href="#delete-account">Account Deletion section below</a> for email deletion instructions.
+      </div>
+
+      <h2>5. Children&rsquo;s Privacy</h2>
+      <p>
+        LUDORA is designed for a general audience (ages 13 and older) and is not directed at children under 13 (or the minimum age of digital consent in your jurisdiction). If you believe a child has submitted personal data, email <a href="mailto:emperorsmartsolutions@gmail.com">emperorsmartsolutions@gmail.com</a> and we will promptly delete it.
+      </p>
+
+      <h2>6. Policy Updates &amp; Contact</h2>
+      <p>
+        We may update this Privacy Policy when new features (such as optional monetization in future releases) are introduced. The updated effective date will always be shown at the top of this section.
+      </p>
+      <p>
+        <strong>Emperor Smart Solutions</strong><br>
+        Website: <a href="https://emperorsmartsolutions.com/" target="_blank" rel="noopener">https://emperorsmartsolutions.com/</a><br>
+        Privacy &amp; Support Email: <a href="mailto:emperorsmartsolutions@gmail.com">emperorsmartsolutions@gmail.com</a>
+      </p>
+    </section>
+
+    <!-- ==================== 3. TERMS OF SERVICE ==================== -->
+    <section id="terms" class="doc-card" aria-labelledby="terms-heading">
+      <p class="eyebrow">Terms of Service</p>
+      <h2 id="terms-heading" class="section-title">LUDORA Terms of Service</h2>
+      <p class="meta">
+        Effective Date: <strong>December 18, 2026</strong> &middot;
+        Developer: <strong>Emperor Smart Solutions</strong> &middot;
+        App ID: <code>com.emperorsmartsolutions.ludora</code>
+      </p>
+
+      <p>
+        By downloading, installing, or playing <strong>LUDORA</strong>, you agree to these Terms of Service. If you do not agree, please uninstall and discontinue use of the App.
+      </p>
+
+      <h2>1. License to Play</h2>
+      <p>
+        Emperor Smart Solutions grants you a personal, non-exclusive, non-transferable, revocable license to download and play LUDORA for personal entertainment on supported Android and Windows devices.
+      </p>
+
+      <h2>2. Virtual Coins &amp; Cosmetics (Zero Monetary Value)</h2>
+      <p>
+        Virtual coins, dice styles, token skins, and arena themes in LUDORA are virtual game progression items only. They have <strong>no real-world monetary value</strong>, cannot be redeemed for cash, prizes, or real-world goods, and cannot be sold, transferred, or traded outside the App.
+      </p>
+
+      <h2>3. Private Friendly Online Rooms</h2>
+      <p>
+        Online multiplayer rooms in LUDORA are designed for private, friendly 2&ndash;4 player Ludo matches shared via room codes. Online rooms never charge entry fees, never award virtual coins, and never involve real-money gambling, betting, or wagering.
+      </p>
+
+      <h2>4. Fair Play &amp; Acceptable Conduct</h2>
+      <ul>
+        <li>Do not modify, decompile, tamper with network packets, or impersonate another player&rsquo;s seat or identity.</li>
+        <li>Do not spam or flood private rooms or interfere with other players&rsquo; connections.</li>
+        <li>We reserve the right to restrict online access for tampered or abusive clients.</li>
+      </ul>
+
+      <h2>5. Service Availability</h2>
+      <p>
+        Cloud Save, Google Sign-In, and private online rooms depend on internet connectivity and third-party cloud infrastructure and may occasionally experience maintenance or interruptions. Offline gameplay modes (vs Computer, Local Multiplayer, and Snake &amp; Ladder) remain playable without an internet connection.
+      </p>
+
+      <h2>6. Account Termination &amp; Deletion</h2>
+      <p>
+        You may delete your account and cloud-saved progress at any time directly inside LUDORA via <strong>Profile &rarr; DELETE</strong> or by following the steps in our <a href="#delete-account">Account Deletion section below</a>.
+      </p>
+
+      <h2>7. Disclaimer &amp; Limitation of Liability</h2>
+      <p>
+        LUDORA is provided &ldquo;as is&rdquo; without warranties of any kind. To the maximum extent permitted by applicable law, Emperor Smart Solutions is not liable for indirect, incidental, or consequential damages arising from your use of the App.
+      </p>
+
+      <h2>8. Contact</h2>
+      <p>
+        Questions about these Terms? Contact <strong>Emperor Smart Solutions</strong>:<br>
+        Website: <a href="https://emperorsmartsolutions.com/" target="_blank" rel="noopener">https://emperorsmartsolutions.com/</a><br>
+        Email: <a href="mailto:emperorsmartsolutions@gmail.com">emperorsmartsolutions@gmail.com</a>
+      </p>
+    </section>
+
+    <!-- ==================== 4. DELETE ACCOUNT & DATA ==================== -->
+    <section id="delete-account" class="doc-card" aria-labelledby="delete-heading">
+      <p class="eyebrow">Account &amp; Data Deletion</p>
+      <h2 id="delete-heading" class="section-title">Delete Your LUDORA Account &amp; Data</h2>
+      <p class="meta">
+        App Name: <strong>LUDORA</strong> (<code>com.emperorsmartsolutions.ludora</code>) &middot;
+        Developer: <strong>Emperor Smart Solutions</strong>
+      </p>
+
+      <p>
+        You can permanently delete your LUDORA player account and all associated cloud-saved data either instantly inside the app or by emailing our support team if you have already uninstalled the game.
+      </p>
+
+      <h2>Option 1: Instant Deletion Inside LUDORA (Recommended)</h2>
+      <ol>
+        <li>Open <strong>LUDORA</strong> on your Android or Windows device.</li>
+        <li>On the main Lobby screen, tap your <strong>Profile</strong> bar in the top-left corner.</li>
+        <li>In the Account section, tap <strong>DELETE</strong>.</li>
+        <li>Tap <strong>DELETE PERMANENTLY</strong> to confirm.</li>
+      </ol>
+      <p>
+        Your cloud save data, linked Google sign-in association, and Player ID are deleted immediately and local session credentials are cleared.
+      </p>
+
+      <h2>Option 2: Request Deletion by Email (If App Is Uninstalled)</h2>
+      <p>
+        If you no longer have LUDORA installed, send an email to <a href="mailto:emperorsmartsolutions@gmail.com?subject=LUDORA%20Account%20Deletion%20Request">emperorsmartsolutions@gmail.com</a> with:
+      </p>
+      <ul>
+        <li>Subject line: <code>LUDORA Account Deletion Request</code></li>
+        <li>The Google email address linked to your LUDORA account (if you used Google Sign-In) or your in-game nickname and approximate last played date.</li>
+      </ul>
+      <p>
+        <a class="btn" href="mailto:emperorsmartsolutions@gmail.com?subject=LUDORA%20Account%20Deletion%20Request&body=Hello%20Emperor%20Smart%20Solutions%2C%0A%0APlease%20permanently%20delete%20my%20LUDORA%20account%20and%20associated%20cloud%20save%20data.%0A%0ALinked%20Google%20Email%20(if%20applicable)%3A%20%0AIn-game%20Nickname%3A%20">Send Deletion Request Email</a>
+      </p>
+
+      <h2>What Data Is Deleted &amp; Retention Period</h2>
+      <ul>
+        <li><strong>Permanently Deleted:</strong> Player ID, Google Sign-In account link, in-game nickname, avatar selection, virtual coin balance, unlocked cosmetics, and offline win/match counters stored in Cloud Save.</li>
+        <li><strong>Retained Data:</strong> None. No personal account data or gameplay save profile is retained after deletion completes.</li>
+        <li><strong>Completion Time:</strong> In-app deletion is <strong>immediate</strong>; verified email requests are completed within <strong>7 business days</strong>.</li>
+      </ul>
+
+      <div class="callout callout-danger">
+        <strong>Permanent Action:</strong> Account deletion cannot be undone. Deleted virtual coins, unlocked skins, and match stats cannot be restored afterward.
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>&copy; 2026 <a href="https://emperorsmartsolutions.com/" target="_blank" rel="noopener">Emperor Smart Solutions</a> &middot; <a href="mailto:emperorsmartsolutions@gmail.com">emperorsmartsolutions@gmail.com</a> &middot; LUDORA (<code>com.emperorsmartsolutions.ludora</code>)</span>
+    <span class="footer-links">
+      <a href="#privacy">Privacy Policy</a>
+      <a href="#terms">Terms</a>
+      <a href="#delete-account">Delete Account</a>
+      <button type="button" class="link-btn" id="openCookiePrefs">Privacy Preferences</button>
+    </span>
+  </footer>
+
+  <!-- First-visit privacy preferences notice (zero third-party tracking scripts loaded) -->
+  <aside class="consent-bar" id="consentBar" role="region" aria-label="Privacy and cookie preferences">
+    <div class="consent-row">
+      <p class="consent-text">
+        This page uses essential browser storage only to remember your preference and loads zero advertising or tracking scripts. Read our <a href="#privacy">Privacy Policy</a> and <a href="#terms">Terms of Service</a>.
+      </p>
+      <div class="consent-actions">
+        <button type="button" class="c-btn c-btn-primary" id="btnAcceptAll">Accept All</button>
+        <button type="button" class="c-btn c-btn-secondary" id="btnEssentialOnly">Essential Only</button>
+        <button type="button" class="c-btn c-btn-ghost" id="btnManagePrefs" aria-expanded="false">Manage Preferences</button>
+      </div>
+    </div>
+    <div class="prefs-panel" id="prefsPanel">
+      <div class="pref-item">
+        <div>
+          <strong>Essential Preferences</strong>
+          <small>Remembers your privacy choice locally in your browser (always active).</small>
+        </div>
+        <input type="checkbox" checked disabled aria-label="Essential preferences always active">
+      </div>
+      <div class="pref-item">
+        <div>
+          <strong>Analytics &amp; Performance</strong>
+          <small>Not used on this page &mdash; stays off unless enabled.</small>
+        </div>
+        <input type="checkbox" id="prefAnalytics" aria-label="Analytics preference">
+      </div>
+      <div class="pref-item">
+        <div>
+          <strong>Marketing &amp; Offers</strong>
+          <small>Not used on this page &mdash; stays off unless enabled.</small>
+        </div>
+        <input type="checkbox" id="prefMarketing" aria-label="Marketing preference">
+      </div>
+      <div class="consent-actions" style="margin-top: 10px;">
+        <button type="button" class="c-btn c-btn-primary" id="btnSavePrefs">Save Preferences</button>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    (function () {
+      var navLinks = Array.prototype.slice.call(document.querySelectorAll('nav a[href^="#"]'));
+      var sections = navLinks.map(function (a) {
+        return document.querySelector(a.getAttribute('href'));
+      }).filter(Boolean);
+
+      function setActive(id) {
+        navLinks.forEach(function (a) {
+          var match = a.getAttribute('href') === '#' + id;
+          a.classList.toggle('active', match);
+          if (match) a.setAttribute('aria-current', 'location');
+          else a.removeAttribute('aria-current');
+        });
+      }
+
+      if (window.location.hash) {
+        setActive(window.location.hash.slice(1));
+      }
+      window.addEventListener('hashchange', function () {
+        if (window.location.hash) setActive(window.location.hash.slice(1));
+      });
+
+      if ('IntersectionObserver' in window) {
+        var obs = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) setActive(entry.target.id);
+          });
+        }, { rootMargin: '-25% 0px -60% 0px', threshold: 0.01 });
+        sections.forEach(function (s) { obs.observe(s); });
+      }
+
+      var STORAGE_KEY = 'ludora_legal_consent_v1';
+      var bar = document.getElementById('consentBar');
+      var prefsPanel = document.getElementById('prefsPanel');
+      var manageBtn = document.getElementById('btnManagePrefs');
+      var analyticsBox = document.getElementById('prefAnalytics');
+      var marketingBox = document.getElementById('prefMarketing');
+
+      function readConsent() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); }
+        catch (e) { return null; }
+      }
+
+      function saveConsent(analytics, marketing) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            essential: true,
+            analytics: !!analytics,
+            marketing: !!marketing,
+            updatedAt: new Date().toISOString()
+          }));
+        } catch (e) {}
+        bar.classList.remove('visible');
+        prefsPanel.classList.remove('open');
+        manageBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      var saved = readConsent();
+      if (!saved) {
+        bar.classList.add('visible');
+      } else {
+        analyticsBox.checked = !!saved.analytics;
+        marketingBox.checked = !!saved.marketing;
+      }
+
+      document.getElementById('btnAcceptAll').addEventListener('click', function () {
+        analyticsBox.checked = true;
+        marketingBox.checked = true;
+        saveConsent(true, true);
+      });
+
+      document.getElementById('btnEssentialOnly').addEventListener('click', function () {
+        analyticsBox.checked = false;
+        marketingBox.checked = false;
+        saveConsent(false, false);
+      });
+
+      manageBtn.addEventListener('click', function () {
+        var isOpen = prefsPanel.classList.toggle('open');
+        manageBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      });
+
+      document.getElementById('btnSavePrefs').addEventListener('click', function () {
+        saveConsent(analyticsBox.checked, marketingBox.checked);
+      });
+
+      document.getElementById('openCookiePrefs').addEventListener('click', function () {
+        bar.classList.add('visible');
+        prefsPanel.classList.add('open');
+        manageBtn.setAttribute('aria-expanded', 'true');
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -50,7 +50,8 @@ namespace LudoVibe
         Congrats,
         Profile,
         Settings,
-        Victory
+        Victory,
+        PrivacyLegal
     }
 
     public enum GameRunState

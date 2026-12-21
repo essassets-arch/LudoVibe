@@ -295,8 +295,15 @@ namespace LudoVibe.Tests
 
             // Roll 5 -> only token 0 is eligible, auto-moves 10 -> 15
             ludo.TriggerHumanRoll(5);
-            // Wait until dice shuffle finishes and hop animation starts (~1.05s)
-            yield return new WaitForSeconds(1.05f);
+            // Wait deterministically until dice shuffle + auto-move begins hop animation (frame-rate independent at 60 FPS)
+            float waitMove = 0f;
+            while (ludo.Engine.Players[0].Tokens[0] != 15 && waitMove < 2.5f)
+            {
+                waitMove += Time.deltaTime;
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.15f);
+            Assert.IsTrue(ludo.IsAnimating, "Token hop animation should be actively mid-hop before interruption");
 
             // Interrupt visual animation mid-hop and reconstruct from authoritative engine state!
             ludo.ForceReconstructVisuals();
@@ -898,6 +905,393 @@ namespace LudoVibe.Tests
 
             Assert.IsTrue(sfx.SoundEnabled);
             Assert.AreEqual(0.9f, sfx.SfxGain, 0.001f);
+        }
+
+        [UnityTest]
+        public IEnumerator FrameRatePolicy_Targets60FpsOnStartup()
+        {
+            yield return null;
+            Assert.AreEqual(60, Application.targetFrameRate, "LudoVibeApp must explicitly target 60 FPS for smooth mobile play");
+            Assert.AreEqual(0, QualitySettings.vSyncCount, "vSyncCount must be 0 so Application.targetFrameRate is respected");
+        }
+
+        [UnityTest]
+        public IEnumerator FreeOnlyV1Mode_HidesDeadAdAndIapButtons_BannerStrip_AndShowsFreePlayShopCard()
+        {
+            _app.Ads = new UnavailableAdService();
+            _app.Iap = new UnavailableIapService();
+            _app.State.SetLiveOpsEnabled(true);
+            _app.RefreshAllViews();
+            yield return null;
+
+            Assert.IsFalse(_app.IsAdsEnabled);
+            Assert.IsFalse(_app.IsIapEnabled);
+
+            // Lobby hides ad/IAP buttons and fake BANNER AD SPACE strip
+            var lobbyGetCoin = _app.LobbyView.transform.Find("HeroRow/MetaGetCoin")?.gameObject;
+            var lobbyNoAds = _app.LobbyView.transform.Find("HeroRow/MetaNoAds")?.gameObject;
+            var lobbyBanner = _app.LobbyView.transform.Find("BottomNavWrap/AdBanner")?.gameObject;
+            Assert.IsNotNull(lobbyGetCoin);
+            Assert.IsNotNull(lobbyNoAds);
+            Assert.IsNotNull(lobbyBanner);
+            Assert.IsFalse(lobbyGetCoin.activeSelf, "Free-Only v1 must hide RewardRush ad button in Lobby");
+            Assert.IsFalse(lobbyNoAds.activeSelf, "Free-Only v1 must hide paid No-Ads offer in Lobby");
+            Assert.IsFalse(lobbyBanner.activeSelf, "Free-Only v1 must hide placeholder BANNER AD SPACE in Lobby");
+
+            // Shop hides dead $0.21 / Watch Ads rows and shows Free Play Edition notice card
+            var shopContent = _app.ShopView.transform.Find("ShopScroll/Viewport/Content");
+            Assert.IsNotNull(shopContent);
+            Assert.IsFalse(shopContent.Find("StarterPackBanner").gameObject.activeSelf);
+            Assert.IsFalse(shopContent.Find("RemoveAdsRow").gameObject.activeSelf);
+            Assert.IsFalse(shopContent.Find("FreeCoinsRow").gameObject.activeSelf);
+            Assert.IsFalse(shopContent.Find("CoinPacksRow").gameObject.activeSelf);
+            Assert.IsFalse(shopContent.Find("SpecialOffersRow").gameObject.activeSelf);
+            Assert.IsFalse(_app.ShopView.transform.Find("BottomNavWrap/AdBanner").gameObject.activeSelf);
+            Assert.IsTrue(shopContent.Find("FreePlayNoticeCard").gameObject.activeSelf, "Free Play Edition card must appear in Shop");
+
+            // Inventory hides placeholder banner strip
+            Assert.IsFalse(_app.InventoryView.transform.Find("BottomNavWrap/AdBanner").gameObject.activeSelf);
+
+            // Paid/ad modals refuse to open directly
+            _app.OpenModal(ModalId.RewardRush);
+            Assert.AreEqual(ModalId.None, _app.Modals.ActiveModal);
+            _app.OpenModal(ModalId.RenewNoAds);
+            Assert.AreEqual(ModalId.None, _app.Modals.ActiveModal);
+            _app.OpenModal(ModalId.CoinOffer);
+            Assert.AreEqual(ModalId.None, _app.Modals.ActiveModal);
+            _app.OpenModal(ModalId.DiwaliSpecial);
+            Assert.AreEqual(ModalId.None, _app.Modals.ActiveModal);
+
+            // Victory modal omits 2X ad button when Ads are unavailable
+            var ranks = new System.Collections.Generic.List<MatchRankingEntry>
+            {
+                new MatchRankingEntry { Name = "YOU", Color = PlayerColor.Red, IsHuman = true, IsLocalOwner = true, Reward = 500 }
+            };
+            _app.Modals.OpenVictory(GameMode.VsComputer, ranks, 500);
+            yield return null;
+            Assert.IsNull(InVictory<Button>("VicBtns/DoubleRewardBtn"), "Free-Only v1 must omit 2X ad button on Victory");
+            _app.Modals.Close(true);
+        }
+
+        [UnityTest]
+        public IEnumerator SettingsModal_OpensPrivacyAndTermsModalCleanly()
+        {
+            _app.OpenModal(ModalId.Settings);
+            yield return null;
+
+            var legalBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Settings/SettingsCard/PrivacyTermsBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(legalBtn, "Settings modal must expose Privacy & Terms button outside a match");
+            legalBtn.onClick.Invoke();
+            yield return null;
+
+            Assert.AreEqual(ModalId.PrivacyLegal, _app.Modals.ActiveModal);
+            var summary = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_PrivacyLegal/PrivacyCard/LegalBodyPanel/LegalSummary")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(summary);
+            StringAssert.Contains("Delete", summary.text);
+            Assert.IsFalse(summary.text.Contains("OAuth"), "Player-facing privacy text must not expose internal technical jargon");
+            Assert.IsFalse(summary.text.Contains("UGS"), "Player-facing privacy text must not expose internal technical jargon");
+            Assert.IsFalse(summary.text.Contains("Ludo Vibe"), "Privacy summary must use LUDORA branding");
+            StringAssert.Contains("LUDORA", summary.text);
+
+            // Live public privacy policy URL button must be present
+            var openPolicyBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_PrivacyLegal/PrivacyCard/OpenPolicyBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(openPolicyBtn, "Privacy & Terms modal must expose View Full Privacy Policy button");
+            Assert.AreEqual("https://emperorsmartsolutions.com/ludora/privacy-policy.html", ModalManager.PrivacyPolicyUrl);
+
+            // Back to Settings button must redirect cleanly back to Settings modal
+            var backSettingsBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_PrivacyLegal/PrivacyCard/BackToSettingsBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(backSettingsBtn);
+            backSettingsBtn.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(ModalId.Settings, _app.Modals.ActiveModal, "Back button in Privacy & Terms must return to Settings");
+
+            _app.Modals.Close(true);
+        }
+
+        [UnityTest]
+        public IEnumerator AllScreensModalsAndRedirects_WorkCleanlyInFreeOnlyLudoraMode()
+        {
+            _app.Ads = new UnavailableAdService();
+            _app.Iap = new UnavailableIapService();
+            _app.State.SetLiveOpsEnabled(true);
+            _app.ShowScreenImmediate(ScreenId.Lobby);
+            _app.RefreshAllViews();
+            yield return null;
+
+            string shotDir = System.Environment.GetEnvironmentVariable("LUDOVIBE_QA_SHOT_DIR");
+            bool captureShots = !string.IsNullOrEmpty(shotDir);
+            if (captureShots) System.IO.Directory.CreateDirectory(shotDir);
+
+            string storeDir = System.Environment.GetEnvironmentVariable("LUDOVIBE_STORE_SHOT_DIR");
+            bool captureStore = !string.IsNullOrEmpty(storeDir);
+            if (captureStore) System.IO.Directory.CreateDirectory(storeDir);
+            var diagToggle = _app.transform.root.Find("PortraitViewport/OnlineDiagToggle")?.gameObject;
+            if (diagToggle == null)
+            {
+                var foundDiag = Object.FindAnyObjectByType<OnlineDiagnosticsOverlay>();
+                if (foundDiag != null) diagToggle = foundDiag.transform.Find("OnlineDiagToggle")?.gameObject ?? GameObject.Find("OnlineDiagToggle");
+            }
+            bool prevDiagActive = diagToggle != null && diagToggle.activeSelf;
+            if (captureStore && diagToggle != null) diagToggle.SetActive(false);
+
+            // 1. Lobby branding, hidden legacy L/U/D/O letters, hidden Shop red '!' badge
+            var logoVibe = _app.LobbyView.transform.Find("HeroRow/HeroLogo/LogoVibe")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(logoVibe);
+            Assert.AreEqual("LUDORA", logoVibe.text, "Lobby hero title must read LUDORA");
+            Assert.IsFalse(_app.LobbyView.transform.Find("HeroRow/HeroLogo/Logo_L").gameObject.activeSelf, "Legacy Logo_L must stay hidden");
+            var shopNotif = _app.LobbyView.transform.Find("BottomNavWrap/NavTabs/Tab_Shop/ShopNotif")?.gameObject;
+            if (shopNotif != null) Assert.IsFalse(shopNotif.activeSelf, "Shop red '!' badge must be hidden in Free-Only v1");
+            if (captureShots) CaptureQaShot(shotDir, "01_Lobby_LUDORA.png");
+            if (captureStore) CaptureQaShot(storeDir, "01_LUDORA_Lobby.png", 1080, 1920);
+
+            // 2. Auth Welcome Overlay branding + Back press lock in welcome mode + closeable conflict prompt
+            _app.OpenAuthLogin(isWelcomeMode: true);
+            yield return null;
+            var authBrand = _app.AuthOverlay.transform.Find("AuthOverlayBackdrop/AuthPanelHost/AuthSignInCard/AuthHeroLogo/AuthBrandMain")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(authBrand);
+            Assert.AreEqual("LUDORA", authBrand.text);
+            if (captureShots) CaptureQaShot(shotDir, "02_AuthWelcome_LUDORA.png");
+            if (captureStore) CaptureQaShot(storeDir, "06_LUDORA_WelcomeSignIn.png", 1080, 1920);
+            _app.HandleBackPress();
+            yield return null;
+            Assert.IsTrue(_app.AuthOverlay.IsOpen, "Welcome sign-in overlay must not dismiss accidentally on Back before choosing Guest/Google");
+            _app.AuthOverlay.ShowConfirmSignOutGuestPrompt();
+            yield return null;
+            _app.HandleBackPress();
+            yield return null;
+            Assert.IsFalse(_app.AuthOverlay.IsOpen, "Non-welcome auth confirmation prompt must dismiss cleanly on Back");
+
+            // 3. Shop Free-Only screen -> PlusBox hidden on coin pill -> FreePlayNoticeCard -> BackToLobby redirect
+            _app.GoScreen(ScreenId.Shop);
+            yield return WaitForFade();
+            Assert.AreEqual(ScreenId.Shop, _app.ActiveScreen);
+            var shopPlusBox = _app.ShopView.transform.Find("TopBar/CoinPill/PlusBox")?.gameObject;
+            if (shopPlusBox != null) Assert.IsFalse(shopPlusBox.activeSelf, "Shop coin pill must hide non-clickable '+' box");
+            if (captureShots) CaptureQaShot(shotDir, "03_Shop_FreePlay.png");
+            var shopBackPlay = _app.ShopView.transform.Find("ShopScroll/Viewport/Content/FreePlayNoticeCard/FreePlayActions/BackToLobbyBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(shopBackPlay);
+            shopBackPlay.onClick.Invoke();
+            yield return WaitForFade();
+            Assert.AreEqual(ScreenId.Lobby, _app.ActiveScreen, "Shop Play-a-Match CTA must redirect cleanly back to Lobby");
+
+            // 4. Inventory Free-Only screen -> Back button redirect to Lobby
+            _app.GoScreen(ScreenId.Inventory);
+            yield return WaitForFade();
+            Assert.AreEqual(ScreenId.Inventory, _app.ActiveScreen);
+            if (captureShots) CaptureQaShot(shotDir, "04_Inventory_FreePlay.png");
+            if (captureStore) CaptureQaShot(storeDir, "05_LUDORA_Inventory.png", 1080, 1920);
+            _app.HandleBackPress();
+            yield return WaitForFade();
+            Assert.AreEqual(ScreenId.Lobby, _app.ActiveScreen, "Back key from Inventory must redirect cleanly to Lobby");
+
+            // 5. Settings -> Privacy & Terms -> Back to Settings -> Close
+            _app.OpenModal(ModalId.Settings);
+            yield return null;
+            if (captureShots) CaptureQaShot(shotDir, "05_Settings.png");
+            var privBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Settings/SettingsCard/PrivacyTermsBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(privBtn);
+            privBtn.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(ModalId.PrivacyLegal, _app.Modals.ActiveModal);
+            if (captureShots) CaptureQaShot(shotDir, "06_PrivacyLegal.png");
+            _app.Modals.Close(true);
+
+            // 5b. Profile modal Free Play stat (no 'No Ads: 0d') + clean capture
+            _app.OpenModal(ModalId.Profile);
+            yield return null;
+            var profileStats = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Profile/ProfileCard/Stats")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(profileStats);
+            Assert.IsFalse(profileStats.text.Contains("No Ads:"), "Free-Only v1 Profile must not display 'No Ads: 0d'");
+            StringAssert.Contains("Free Play", profileStats.text);
+            if (captureShots) CaptureQaShot(shotDir, "08_Profile.png");
+            _app.Modals.Close(true);
+
+            // 6. Online Room Overlay open, z-order front check on ShowAbortModal, and clean Back dismiss
+            _app.OpenOnlineLobby();
+            yield return null;
+            Assert.IsTrue(_app.OnlineOverlay.IsOpen);
+            if (captureShots) CaptureQaShot(shotDir, "07_OnlineHome.png");
+            if (captureStore) CaptureQaShot(storeDir, "04_LUDORA_OnlineRooms.png", 1080, 1920);
+            _app.HandleBackPress();
+            yield return null;
+            Assert.IsFalse(_app.OnlineOverlay.IsOpen, "Back key must dismiss Online Home cleanly");
+
+            _app.OnlineOverlay.ShowAbortModal("Host left the room.");
+            yield return null;
+            Assert.AreEqual(_app.OnlineOverlay.transform.parent.childCount - 1, _app.OnlineOverlay.transform.GetSiblingIndex(),
+                "ShowAbortModal must bring OnlineRoomOverlay to front sibling so it is never obscured");
+            _app.OnlineOverlay.Close();
+
+            // 7. Ludo & Snake gameplay enter -> clean store shots -> Pause on Back -> Leave to Lobby redirect
+            _app.QuickStartLudo(4, GameMode.VsComputer);
+            yield return null;
+            Assert.AreEqual(ScreenId.Ludo, _app.ActiveScreen);
+            if (captureStore) CaptureQaShot(storeDir, "02_LUDORA_ClassicLudo.png", 1080, 1920);
+            _app.HandleBackPress();
+            yield return null;
+            Assert.AreEqual(ModalId.Settings, _app.Modals.ActiveModal, "Back during Ludo match must open Pause Settings");
+            _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Settings/SettingsCard/LeaveBtn").GetComponent<Button>().onClick.Invoke();
+            yield return WaitForFade();
+            Assert.AreEqual(ScreenId.Lobby, _app.ActiveScreen, "Leaving Ludo match must redirect cleanly to Lobby");
+
+            _app.QuickStartSnake(2);
+            yield return null;
+            Assert.AreEqual(ScreenId.SnakeLadder, _app.ActiveScreen);
+            if (captureStore) CaptureQaShot(storeDir, "03_LUDORA_SnakeAndLadder.png", 1080, 1920);
+            _app.HandleBackPress();
+            yield return null;
+            Assert.AreEqual(ModalId.Settings, _app.Modals.ActiveModal, "Back during Snake match must open Pause Settings");
+            _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Settings/SettingsCard/LeaveBtn").GetComponent<Button>().onClick.Invoke();
+            yield return WaitForFade();
+            Assert.AreEqual(ScreenId.Lobby, _app.ActiveScreen, "Leaving Snake match must redirect cleanly to Lobby");
+
+            // 8. Safe TabSoonRight redirect in Free-Only v1 (tested last so its toast never overlays gameplay store captures)
+            var tabSoonRight = _app.LobbyView.transform.Find("BottomNavWrap/NavTabs/Tab_SoonRight")?.GetComponent<Button>();
+            Assert.IsNotNull(tabSoonRight);
+            tabSoonRight.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(ModalId.None, _app.Modals.ActiveModal, "TabSoonRight in Free-Only v1 must not open blocked IAP modal");
+            if (captureStore && diagToggle != null) diagToggle.SetActive(prevDiagActive);
+        }
+
+        [UnityTest]
+        public IEnumerator FourSeatSideDice_MovesToActivePlayerCorner_InLudoAndSnake_AndFullScreenExpandsOn20x9()
+        {
+            _app.Ads = new UnavailableAdService();
+            _app.Iap = new UnavailableIapService();
+            string shotDir = System.Environment.GetEnvironmentVariable("LUDOVIBE_DICE_SHOT_DIR");
+            bool captureShots = !string.IsNullOrEmpty(shotDir);
+            if (captureShots) System.IO.Directory.CreateDirectory(shotDir);
+
+            // Hide dev NET DBG pill during visual capture
+            var foundDiag = Object.FindAnyObjectByType<OnlineDiagnosticsOverlay>();
+            var diagToggle = foundDiag != null ? GameObject.Find("OnlineDiagToggle") : null;
+            bool prevDiag = diagToggle != null && diagToggle.activeSelf;
+            if (captureShots && diagToggle != null) diagToggle.SetActive(false);
+
+            // 1. Classic Ludo 4-player Pass & Play: all 4 side dice docks visible, dice moves to each player's corner on their turn
+            _app.QuickStartLudo(4, GameMode.LocalMultiplayer);
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            var ludoDice = _app.LudoView.transform.Find("BottomAvatarsRow/DiceButton") as RectTransform;
+            var ludoBoard = _app.LudoView.transform.Find("BoardOuterFrame") as RectTransform;
+            Assert.IsNotNull(ludoDice);
+            Assert.IsNotNull(ludoBoard);
+
+            var dockRed = _app.LudoView.GetSeatDiceDock(PlayerColor.Red);
+            var dockGreen = _app.LudoView.GetSeatDiceDock(PlayerColor.Green);
+            var dockYellow = _app.LudoView.GetSeatDiceDock(PlayerColor.Yellow);
+            var dockBlue = _app.LudoView.GetSeatDiceDock(PlayerColor.Blue);
+            Assert.IsNotNull(dockRed); Assert.IsTrue(dockRed.gameObject.activeSelf);
+            Assert.IsNotNull(dockGreen); Assert.IsTrue(dockGreen.gameObject.activeSelf);
+            Assert.IsNotNull(dockYellow); Assert.IsTrue(dockYellow.gameObject.activeSelf);
+            Assert.IsNotNull(dockBlue); Assert.IsTrue(dockBlue.gameObject.activeSelf);
+
+            Assert.AreEqual(PlayerColor.Red, _app.LudoView.ActiveDiceSeat);
+            Assert.Less(Vector2.Distance(ludoDice.position, dockRed.position), 2f, "Red turn dice must dock beside Bottom-Left Red avatar");
+            if (captureShots) CaptureQaShot(shotDir, "01_Ludo_RedTurn_BL.png", 540, 960);
+
+            // Roll 2 on Red (all tokens in yard -> Red's dice tumbles beside Red, then moves to Green Top-Left once animation settles)
+            _app.LudoView.TriggerHumanRoll(2);
+            float deadline = Time.realtimeSinceStartup + 8f;
+            while ((!_app.LudoView.CanAcceptRollInput || _app.LudoView.Engine.CurrentPlayer.Color == PlayerColor.Red) && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Assert.AreEqual(PlayerColor.Green, _app.LudoView.Engine.CurrentPlayer.Color);
+            Assert.AreEqual(PlayerColor.Green, _app.LudoView.ActiveDiceSeat);
+            Assert.Less(Vector2.Distance(ludoDice.position, dockGreen.position), 2f, "Green turn dice must move beside Top-Left Green avatar");
+            Assert.Greater(ludoDice.position.y, ludoBoard.position.y, "Top-Left dice must render above board center");
+            if (captureShots) CaptureQaShot(shotDir, "02_Ludo_GreenTurn_TL.png", 540, 960);
+
+            // Roll 3 on Green -> Green's dice tumbles beside Green TL, then moves to Yellow Top-Right
+            _app.LudoView.TriggerHumanRoll(3);
+            deadline = Time.realtimeSinceStartup + 8f;
+            while ((!_app.LudoView.CanAcceptRollInput || _app.LudoView.Engine.CurrentPlayer.Color == PlayerColor.Green) && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Assert.AreEqual(PlayerColor.Yellow, _app.LudoView.Engine.CurrentPlayer.Color);
+            Assert.AreEqual(PlayerColor.Yellow, _app.LudoView.ActiveDiceSeat);
+            Assert.Less(Vector2.Distance(ludoDice.position, dockYellow.position), 2f, "Yellow turn dice must move beside Top-Right Yellow avatar");
+            if (captureShots) CaptureQaShot(shotDir, "03_Ludo_YellowTurn_TR.png", 540, 960);
+
+            // Verify 20:9 full-screen tall phone expansion (1080x2400 with 96px top punch-hole & 64px bottom gesture bar)
+            var fitter = _app.PortraitViewport.GetComponent<SafeAreaViewportFitter>();
+            Assert.IsNotNull(fitter);
+            fitter.enabled = false;
+            fitter.ApplyForResolution(1080, 2400, new Rect(0, 64, 1080, 2400 - 96 - 64), force: true);
+            yield return null;
+            Assert.IsTrue(fitter.CurrentLayout.IsFullScreenPortrait);
+            Assert.AreEqual(2400f, _app.PortraitViewport.sizeDelta.y, 0.5f, "Tall 20:9 phone must expand PortraitViewport full height");
+            Canvas.ForceUpdateCanvases();
+            if (captureShots) CaptureQaShot(shotDir, "04_Ludo_20x9_FullScreen.png", 540, 1200);
+
+            // Restore native test resolution layout
+            fitter.enabled = true;
+            fitter.Apply(force: true);
+            yield return null;
+
+            // 2. Snake & Ladder 4-player Pass & Play: all 4 side dice docks visible, dice moves to Seat 1 (TL) on Seat 1's turn
+            _app.LudoView.StopMatch();
+            _app.ShowScreenImmediate(ScreenId.SnakeLadder);
+            _app.SnakeView.StartMatch(4, vsAi: false, entryFee: 0, isPractice: true);
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            var snakeDice = _app.SnakeView.transform.Find("BottomAvatarsRow/SnakeDiceButton") as RectTransform;
+            var dock0 = _app.SnakeView.GetSeatDiceDock(0);
+            var dock1 = _app.SnakeView.GetSeatDiceDock(1);
+            var dock2 = _app.SnakeView.GetSeatDiceDock(2);
+            var dock3 = _app.SnakeView.GetSeatDiceDock(3);
+            Assert.IsNotNull(snakeDice);
+            Assert.IsTrue(dock0.gameObject.activeSelf && dock1.gameObject.activeSelf && dock2.gameObject.activeSelf && dock3.gameObject.activeSelf);
+            Assert.AreEqual(0, _app.SnakeView.ActiveDiceSeatIndex);
+            Assert.Less(Vector2.Distance(snakeDice.position, dock0.position), 2f, "Snake Seat 0 turn dice must dock beside Bottom-Left avatar");
+            if (captureShots) CaptureQaShot(shotDir, "05_Snake_Seat0_BL.png", 540, 960);
+
+            _app.SnakeView.TriggerHumanRoll(2);
+            deadline = Time.realtimeSinceStartup + 8f;
+            while ((!_app.SnakeView.CanAcceptRollInput || _app.SnakeView.Engine.TurnIndex == 0) && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Assert.AreEqual(1, _app.SnakeView.Engine.TurnIndex);
+            Assert.AreEqual(1, _app.SnakeView.ActiveDiceSeatIndex);
+            Assert.Less(Vector2.Distance(snakeDice.position, dock1.position), 2f, "Snake Seat 1 turn dice must move beside Top-Left avatar");
+            if (captureShots) CaptureQaShot(shotDir, "06_Snake_Seat1_TL.png", 540, 960);
+
+            if (captureShots && diagToggle != null) diagToggle.SetActive(prevDiag);
+            _app.LeaveActiveMatchToLobby();
+            yield return WaitForFade();
+        }
+
+        private static void CaptureQaShot(string dir, string fileName, int w = 540, int h = 960)
+        {
+            var cam = Camera.main ?? Object.FindAnyObjectByType<Camera>();
+            if (cam == null) return;
+            Canvas.ForceUpdateCanvases();
+            var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+            var prevTarget = cam.targetTexture;
+            var prevActive = RenderTexture.active;
+            try
+            {
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply();
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, fileName), tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+            }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+                RenderTexture.active = prevActive;
+                RenderTexture.ReleaseTemporary(rt);
+            }
         }
     }
 }

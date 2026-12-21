@@ -348,6 +348,9 @@ namespace LudoVibe
                 UiKit.SetAnchor(pIc.rectTransform, new Vector2(0.14f, 0.52f), new Vector2(0.14f, 0.52f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26f, 26f));
                 var gTxt = UiKit.CreateText("Txt", get500.transform, "GET  500", 32f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
                 UiKit.SetAnchor(gTxt.rectTransform, new Vector2(0.22f, 0), new Vector2(0.95f, 1), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                // In Free-Only builds without an active ad provider, hide the ad-reward button from players
+                // while keeping the GameObject discoverable for fail-closed regression tests.
+                get500.gameObject.SetActive(_app.IsAdsEnabled);
             }
             else
             {
@@ -842,13 +845,13 @@ namespace LudoVibe
             var msg = UiKit.CreateText("FBMsg", card.transform, "<color=#FFE44D>JOIN</color>\nFACEBOOK GROUP\n<color=#FFE44D>GET 500 COINS!</color>", 54f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Medium);
             UiKit.SetAnchor(msg.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0f, 128f), new Vector2(-48f, 254f));
 
-            var sub = UiKit.CreateText("FBSub", card.transform, "BECOME MEMBER OF OUR LUDO VIBE COMMUNITY!", 25f, new Color(1f, 1f, 1f, 0.92f), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
+            var sub = UiKit.CreateText("FBSub", card.transform, "BECOME MEMBER OF OUR LUDORA COMMUNITY!", 25f, new Color(1f, 1f, 1f, 0.92f), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
             UiKit.SetAnchor(sub.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0f, 44f), new Vector2(-40f, 50f));
 
             // Glossy Blue "f JOIN ON Facebook" button
             var btn = UiKit.CreateGlossyButton("FBJoinBtn", box, string.Empty, "blue", 36f, () =>
             {
-                if (_app.State.Data.FbClaimed) { _app.ShowToast("Already joined Ludo Vibe Community!"); Close(); return; }
+                if (_app.State.Data.FbClaimed) { _app.ShowToast("Already joined LUDORA Community!"); Close(); return; }
                 _app.State.Data.FbClaimed = true;
                 _app.GrantCoins(500, null);
                 OpenCongrats("WELCOME TO COMMUNITY", "+500 COINS", false);
@@ -1039,9 +1042,10 @@ namespace LudoVibe
                 }
             }
 
-            string btnStyle = equipped ? "green" : owned ? "blue" : "gold";
-            string btnTxt = equipped ? "EQUIPPED" : owned ? "EQUIP NOW" : $"WATCH ADS ({prog}/{req})";
-            var cta = UiKit.CreateGlossyButton("ItemCta", card.transform, btnTxt, btnStyle, 38f, () =>
+            bool showAdUnlock = !owned && _app.IsAdsEnabled;
+            string btnStyle = equipped ? "green" : owned ? "blue" : (showAdUnlock ? "gold" : "dark");
+            string btnTxt = equipped ? "EQUIPPED" : owned ? "EQUIP NOW" : (showAdUnlock ? $"WATCH ADS ({prog}/{req})" : "COMING SOON");
+            var cta = UiKit.CreateGlossyButton("ItemCta", card.transform, btnTxt, btnStyle, showAdUnlock ? 38f : 34f, () =>
             {
                 if (equipped) { Close(); return; }
                 if (owned)
@@ -1051,6 +1055,12 @@ namespace LudoVibe
                     _app.ShowToast($"Equipped {itemName}!");
                     _app.RefreshAllViews();
                     Close(true);
+                    return;
+                }
+                if (!_app.IsAdsEnabled)
+                {
+                    SfxManager.Instance?.Play(SfxId.Invalid);
+                    _app.ShowToast("More unlocks are coming in a future update.");
                     return;
                 }
                 if (_app.Ads == null || !_app.Ads.IsRewardedReady("unlock_skin"))
@@ -1089,7 +1099,11 @@ namespace LudoVibe
             });
             UiKit.SetAnchor(cta.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 48f), new Vector2(700f, 128f));
 
-            if (!owned)
+            if (!owned && !showAdUnlock)
+            {
+                cta.interactable = false;
+            }
+            else if (showAdUnlock)
             {
                 var pIc = UiKit.CreateImage("Play", cta.transform, LudoArtFactory.GetPlayTriangleSprite(), Palette.WarmBrownText);
                 UiKit.SetAnchor(pIc.rectTransform, new Vector2(0.11f, 0.54f), new Vector2(0.11f, 0.54f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(30f, 30f));
@@ -1173,8 +1187,11 @@ namespace LudoVibe
             input.textComponent = inputTxt;
             input.text = _app.State.Data.PlayerName;
 
+            string editionStat = _app.IsAdsEnabled
+                ? $"No Ads: <color=#23FB43>{_app.State.Data.NoAdsDays}d</color>"
+                : "<color=#23FB43>Free Play</color>";
             var stats = UiKit.CreateText("Stats", card.transform,
-                $"Wins: <color=#FFE047>{_app.State.Data.Wins}</color>    •    Matches: <color=#FFE047>{_app.State.Data.Matches}</color>    •    No Ads: <color=#23FB43>{_app.State.Data.NoAdsDays}d</color>",
+                $"Wins: <color=#FFE047>{_app.State.Data.Wins}</color>    •    Matches: <color=#FFE047>{_app.State.Data.Matches}</color>    •    {editionStat}",
                 30f, Palette.Hex("#B8DCFF"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
             UiKit.SetAnchor(stats.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0f, -464f), new Vector2(-40f, 54f));
 
@@ -1206,24 +1223,31 @@ namespace LudoVibe
 
             if (!isGoogle)
             {
-                UiKit.CreateGlossyButton("LinkGoogleBtn", accActions, isSignedIn ? "LINK GOOGLE" : "SIGN IN WITH GOOGLE", "green", 28f, () =>
+                var linkBtn = UiKit.CreateGlossyButton("LinkGoogleBtn", accActions, isSignedIn ? "LINK GOOGLE" : "SIGN IN WITH GOOGLE", "green", 24f, () =>
                 {
                     Close(true);
                     _app.StartLinkOrSignInWithGoogle();
                 });
+                var linkLbl = linkBtn.GetComponentInChildren<TextMeshProUGUI>();
+                if (linkLbl != null) { linkLbl.enableAutoSizing = true; linkLbl.fontSizeMin = 17f; linkLbl.fontSizeMax = 24f; linkLbl.textWrappingMode = TextWrappingModes.NoWrap; }
             }
             if (isSignedIn)
             {
-                UiKit.CreateGlossyButton("SignOutBtn", accActions, "SIGN OUT", "blue", 26f, () =>
+                var outBtn = UiKit.CreateGlossyButton("SignOutBtn", accActions, "SIGN OUT", "blue", 24f, () =>
                 {
                     Close(true);
                     _app.RequestSignOut();
                 });
-                UiKit.CreateGlossyButton("DeleteAccountBtn", accActions, "DELETE", "red", 26f, () =>
+                var outLbl = outBtn.GetComponentInChildren<TextMeshProUGUI>();
+                if (outLbl != null) { outLbl.enableAutoSizing = true; outLbl.fontSizeMin = 17f; outLbl.fontSizeMax = 24f; outLbl.textWrappingMode = TextWrappingModes.NoWrap; }
+
+                var delBtn = UiKit.CreateGlossyButton("DeleteAccountBtn", accActions, "DELETE", "red", 24f, () =>
                 {
                     Close(true);
                     _app.RequestDeleteAccount();
                 });
+                var delLbl = delBtn.GetComponentInChildren<TextMeshProUGUI>();
+                if (delLbl != null) { delLbl.enableAutoSizing = true; delLbl.fontSizeMin = 17f; delLbl.fontSizeMax = 24f; delLbl.textWrappingMode = TextWrappingModes.NoWrap; }
             }
 
             var saveBtn = UiKit.CreateGlossyButton("SaveProfileBtn", card.transform, "SAVE PROFILE", "gold", 40f, () =>
@@ -1239,7 +1263,7 @@ namespace LudoVibe
         // ==================== 12. SETTINGS & PAUSE ====================
         public void OpenSettings(bool inMatch)
         {
-            var box = PrepareModalBox(ModalId.Settings, 900f, inMatch ? 1240f : 1060f);
+            var box = PrepareModalBox(ModalId.Settings, 900f, inMatch ? 1240f : 1150f);
             var card = UiKit.CreatePanel("SettingsCard", box, "navy", false);
             UiKit.StretchFill(card.rectTransform);
             UiKit.CreateCloseButton(box, () => Close(), new Vector2(-12f, -12f));
@@ -1282,7 +1306,8 @@ namespace LudoVibe
                 shlg.spacing = 22f; shlg.childControlWidth = true; shlg.childControlHeight = true; shlg.childForceExpandWidth = true; shlg.childForceExpandHeight = true;
 
                 UiKit.CreateGlossyButton("GoDaily",  shortRow, "Daily Rewards",  "orange", 30f, OpenDailyRewards);
-                UiKit.CreateGlossyButton("GoDiwali", shortRow, "Diwali Special", "blue",   30f, OpenDiwaliSpecial);
+                if (_app.IsIapEnabled)
+                    UiKit.CreateGlossyButton("GoDiwali", shortRow, "Diwali Special", "blue",   30f, OpenDiwaliSpecial);
             }
 
             if (inMatch)
@@ -1310,9 +1335,55 @@ namespace LudoVibe
             }
             else
             {
+                var legalBtn = UiKit.CreateGlossyButton("PrivacyTermsBtn", card.transform, "PRIVACY & TERMS", "blue", 30f, () => OpenPrivacyLegal());
+                UiKit.SetAnchor(legalBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 186f), new Vector2(540f, 92f));
+
                 var doneBtn = UiKit.CreateGlossyButton("DoneBtn", card.transform, "DONE", "gold", 38f, () => Close());
-                UiKit.SetAnchor(doneBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 54f), new Vector2(540f, 120f));
+                UiKit.SetAnchor(doneBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0f, 44f), new Vector2(540f, 118f));
             }
+        }
+
+        // ==================== 12B. PRIVACY & LEGAL ====================
+        public const string PrivacyPolicyUrl = "https://emperorsmartsolutions.com/ludora/privacy-policy.html";
+
+        public void OpenPrivacyLegal()
+        {
+            var box = PrepareModalBox(ModalId.PrivacyLegal, 900f, 1180f);
+            var card = UiKit.CreatePanel("PrivacyCard", box, "navy", false);
+            UiKit.StretchFill(card.rectTransform);
+            UiKit.CreateCloseButton(box, () => Close(), new Vector2(-12f, -12f));
+
+            var title = UiKit.CreateText("Title", card.transform, "PRIVACY & TERMS", 46f, Palette.TextGold, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Medium);
+            UiKit.SetAnchor(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(-48f, 66f));
+
+            var bodyPanel = UiKit.CreatePanel("LegalBodyPanel", card.transform, "pill", false);
+            UiKit.SetAnchor(bodyPanel.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(812f, 700f));
+
+            string summary =
+                "<b>Your Privacy in LUDORA</b>\n" +
+                "• Play offline or as a Guest without sharing personal details.\n" +
+                "• Linking Google saves your player name, virtual coins, unlocked skins, and match stats securely so you can keep progress across devices.\n" +
+                "• Private online rooms connect friends using room codes and never involve real money or entry fees.\n\n" +
+                "<b>Free Play Edition</b>\n" +
+                "• Virtual coins have no real-world monetary value and cannot be exchanged for cash.\n\n" +
+                "<b>Manage or Delete Your Data</b>\n" +
+                "• Delete your account and saved cloud data anytime from <b>Profile → Delete</b>.\n" +
+                "• Website: emperorsmartsolutions.com\n" +
+                "• Support: emperorsmartsolutions@gmail.com";
+
+            var bodyTxt = UiKit.CreateText("LegalSummary", bodyPanel.transform, summary, 24f, Palette.TextSoftBlue, TextAlignmentOptions.TopLeft, FontStyles.Normal, TextStroke.None);
+            bodyTxt.textWrappingMode = TextWrappingModes.Normal;
+            bodyTxt.lineSpacing = 7f;
+            UiKit.StretchFill(bodyTxt.rectTransform, 34f, 34f, 26f, 26f);
+
+            var openWebBtn = UiKit.CreateGlossyButton("OpenPolicyBtn", card.transform, "VIEW FULL PRIVACY POLICY", "blue", 30f, () =>
+            {
+                Application.OpenURL(PrivacyPolicyUrl);
+            });
+            UiKit.SetAnchor(openWebBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 174f), new Vector2(640f, 96f));
+
+            var closeBtn = UiKit.CreateGlossyButton("BackToSettingsBtn", card.transform, "BACK TO SETTINGS", "gold", 34f, () => OpenSettings(false));
+            UiKit.SetAnchor(closeBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(640f, 108f));
         }
 
         private void BuildVolumeSlider(Transform parent, string label, float yOffset, float value, System.Action<float> onChanged)
@@ -1437,7 +1508,7 @@ namespace LudoVibe
                     _app.RestartActiveMatch();
                 });
 
-                if (humanPrize > 0)
+                if (humanPrize > 0 && _app.IsAdsEnabled)
                 {
                     UnityEngine.UI.Button dblBtn = null;
                     dblBtn = UiKit.CreateGlossyButton("DoubleRewardBtn", btnRow, "2X REWARD", "gold", 38f, () =>

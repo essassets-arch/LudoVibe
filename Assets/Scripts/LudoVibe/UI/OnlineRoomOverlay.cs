@@ -96,6 +96,7 @@ namespace LudoVibe
             _showingLobby = true;
             _showingAbort = false;
             _backdropGo.SetActive(true);
+            transform.SetAsLastSibling();
             _backdropGo.transform.SetAsLastSibling();
             RebuildRoomLobbyView();
         }
@@ -107,6 +108,7 @@ namespace LudoVibe
             _showingLobby = false;
             _showingAbort = true;
             _backdropGo.SetActive(true);
+            transform.SetAsLastSibling();
             _backdropGo.transform.SetAsLastSibling();
             RebuildAbortView(reason);
         }
@@ -275,7 +277,7 @@ namespace LudoVibe
             var shareBtn = UiKit.CreateGlossyButton("ShareCodeBtn", codePanel.transform, "INVITE", "gold", 26f, () =>
             {
                 string rc = _online?.Sessions?.RoomCode ?? string.Empty;
-                GUIUtility.systemCopyBuffer = $"Join my Ludo Vibe online match! Room Code: {rc}";
+                GUIUtility.systemCopyBuffer = $"Join my LUDORA online match! Room Code: {rc}";
                 _app?.ShowToast("Invite link text copied to clipboard!");
             });
             UiKit.SetAnchor(shareBtn.GetComponent<RectTransform>(), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-20f, 0f), new Vector2(146f, 84f));
@@ -420,7 +422,7 @@ namespace LudoVibe
             SetBusy(true);
             try
             {
-                SetInlineStatus("Creating private room via Relay...", Palette.GoldBright);
+                SetInlineStatus("Creating private room...", Palette.GoldBright);
                 var res = await _online.CreatePrivateRoomAsync(_selectedCapacity);
                 if (res.Succeeded)
                 {
@@ -496,7 +498,7 @@ namespace LudoVibe
             SetBusy(true);
             try
             {
-                SetInlineStatus("Starting authoritative match...", Palette.GoldBright);
+                SetInlineStatus("Starting match...", Palette.GoldBright);
                 var res = await _online.StartOnlineMatchAsync();
                 if (!res.Succeeded)
                     SetInlineStatus(res.Message, Palette.HighlightRed);

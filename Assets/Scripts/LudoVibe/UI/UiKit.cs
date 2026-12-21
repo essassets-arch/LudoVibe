@@ -402,6 +402,13 @@ namespace LudoVibe
             BindButton(refs.BackButton, onBack);
             BindButton(refs.ProfileButton, onProfileClick);
             BindButton(refs.CoinButton, onCoinClick);
+            if (refs.CoinButton != null)
+            {
+                bool clickable = onCoinClick != null;
+                refs.CoinButton.interactable = clickable;
+                var plusBox = refs.CoinButton.transform.Find("PlusBox");
+                if (plusBox != null) plusBox.gameObject.SetActive(clickable);
+            }
             BindButton(refs.SettingsButton, onSettingsClick);
         }
 
@@ -496,14 +503,27 @@ namespace LudoVibe
             return refs;
         }
 
-        public static void BindBottomNavBar(BottomNavRefs refs, Action<ScreenId> onScreen, Action<ModalId> onModal)
+        public static void BindBottomNavBar(BottomNavRefs refs, Action<ScreenId> onScreen, Action<ModalId> onModal, Action onComingSoonFallback = null)
         {
             if (refs == null) return;
             BindButton(refs.TabSoonLeft,  () => onModal?.Invoke(ModalId.DailyRewards));
             BindButton(refs.TabInventory, () => onScreen?.Invoke(ScreenId.Inventory));
             BindButton(refs.TabHome,      () => onScreen?.Invoke(ScreenId.Lobby));
             BindButton(refs.TabShop,      () => onScreen?.Invoke(ScreenId.Shop));
-            BindButton(refs.TabSoonRight, () => onModal?.Invoke(ModalId.DiwaliSpecial));
+            BindButton(refs.TabSoonRight, () =>
+            {
+                if (onComingSoonFallback != null) onComingSoonFallback.Invoke();
+                else onModal?.Invoke(ModalId.DiwaliSpecial);
+            });
+        }
+
+        public static void RefreshBottomNavBadges(BottomNavRefs refs, bool adsEnabled)
+        {
+            if (refs == null || refs.TabShop == null) return;
+            var freeBadge = refs.TabShop.transform.Find("BadgeFree");
+            if (freeBadge != null) freeBadge.gameObject.SetActive(adsEnabled);
+            var notifDot = refs.TabShop.transform.Find("ShopNotif");
+            if (notifDot != null) notifDot.gameObject.SetActive(adsEnabled);
         }
     }
 }

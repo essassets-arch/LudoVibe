@@ -1,0 +1,15 @@
+# Ludo Vibe Android R8 / ProGuard Keep Rules
+# Preserves Unity player hooks, native Google Credential Manager bridge, and AndroidX Identity classes.
+
+-keep class com.ludovibe.auth.** { *; }
+-keepclassmembers class com.ludovibe.auth.GoogleSignInBridge {
+    public static void signIn(android.app.Activity, java.lang.String, java.lang.String);
+}
+
+-keep class androidx.credentials.** { *; }
+-keep interface androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.unity3d.player.** { *; }
+
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**

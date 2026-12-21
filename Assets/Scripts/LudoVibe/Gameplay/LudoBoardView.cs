@@ -66,6 +66,10 @@ namespace LudoVibe
         private readonly List<GameObject> _activeBubbles = new List<GameObject>(8);
         private readonly Dictionary<PlayerColor, GameObject> _activeSeatBubbles = new Dictionary<PlayerColor, GameObject>(4);
         private readonly List<UnityEngine.UI.Image> _destHighlights = new List<UnityEngine.UI.Image>(4);
+        private readonly Dictionary<PlayerColor, RectTransform> _seatDiceDocks = new Dictionary<PlayerColor, RectTransform>(4);
+        private readonly Dictionary<PlayerColor, GameObject> _seatDiceIdleIcons = new Dictionary<PlayerColor, GameObject>(4);
+        private PlayerColor _activeDiceSeat = PlayerColor.Red;
+        private bool _fourSeatDiceLayoutReady;
 
         private Coroutine _turnRoutine;
         private bool _isAnimating;
@@ -257,6 +261,8 @@ namespace LudoVibe
                 var juice = _diceWrapImg.GetComponent<UiButtonJuice>();
                 if (juice != null) juice.enabled = false;
             }
+
+            EnsureFourSeatDiceLayout();
 
             _turnTimer.OnTurnExpired -= OnHumanTurnTimedOut;
             _turnTimer.OnTurnExpired += OnHumanTurnTimedOut;
@@ -760,6 +766,7 @@ namespace LudoVibe
 
             foreach (var kv in _seats)
             {
+                bool inMatch = FindVisualPlayer(kv.Key) != null;
                 bool activeTurn = visualActive && cur != null && kv.Key == cur.Color;
                 kv.Value.TurnRing.gameObject.SetActive(activeTurn);
                 if (instant)
@@ -770,7 +777,14 @@ namespace LudoVibe
                     if (sp != null)
                         kv.Value.NameText.text = sp.IsBot ? $"{sp.Name} [BOT]" : sp.Name;
                 }
+                if (_seatDiceDocks.TryGetValue(kv.Key, out var dockRt) && dockRt != null)
+                    dockRt.gameObject.SetActive(inMatch);
+                if (_seatDiceIdleIcons.TryGetValue(kv.Key, out var idleIcon) && idleIcon != null)
+                    idleIcon.SetActive(inMatch && !activeTurn);
             }
+
+            if (cur != null)
+                PositionDiceForSeat(cur.Color);
 
             if (!_diceTumbling)
                 _diceFaceImg.sprite = LudoArtFactory.GetDiceSprite(diceSkin, visualDice);
@@ -967,6 +981,8 @@ namespace LudoVibe
 
             var actor = _engine.CurrentPlayer;
             _animatingActorColor = actor != null ? actor.Color : (PlayerColor?)null;
+            if (_animatingActorColor.HasValue)
+                PositionDiceForSeat(_animatingActorColor.Value);
             // Execute roll atomically in pure C# engine BEFORE animation runs
             var rollRes = _engine.ExecuteRoll(cmd.ForcedDiceValue);
             if (!rollRes.Valid)
@@ -1511,6 +1527,7 @@ namespace LudoVibe
                     _dicePulsing = false;
                     _diceTumbling = true;
                     _animatingActorColor = pkt.Color;
+                    PositionDiceForSeat(pkt.Color);
                     _turnTimer.Stop();
                     _diceBtn.interactable = false;
 
@@ -1781,6 +1798,122 @@ namespace LudoVibe
                 tw.Root.anchoredPosition = Vector2.Lerp(tw.Root.anchoredPosition, goalPos, tokDamp);
                 tw.Root.localScale = Vector3.Lerp(tw.Root.localScale, Vector3.one * tw.TargetScale, tokDamp);
                 tw.Root.sizeDelta = Vector2.Lerp(tw.Root.sizeDelta, tw.TargetSize, tokDamp);
+            }
+
+            SyncDiceDockPosition();
+        }
+
+        private void LateUpdate()
+        {
+            SyncDiceDockPosition();
+        }
+
+        public RectTransform GetSeatDiceDock(PlayerColor color) =>
+            _seatDiceDocks.TryGetValue(color, out var rt) ? rt : null;
+
+        public PlayerColor ActiveDiceSeat => _activeDiceSeat;
+
+        private void EnsureFourSeatDiceLayout()
+        {
+            if (_fourSeatDiceLayoutReady) return;
+            _fourSeatDiceLayoutReady = true;
+
+            var boardOuter = transform.Find("BoardOuterFrame") as RectTransform;
+            var topRow = transform.Find("TopAvatarsRow") as RectTransform;
+            var botRow = transform.Find("BottomAvatarsRow") as RectTransform;
+            var reactBar = transform.Find("QuickReactionsBar") as RectTransform;
+            var statusPillRt = topRow != null ? topRow.Find("StatusPill") as RectTransform : transform.Find("StatusPill") as RectTransform;
+
+            // Tightly frame 4 corner avatar + side-dice rows around the board across 16:9 through 21:9 screens
+            if (boardOuter != null)
+                UiKit.SetAnchor(boardOuter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(1012f, 1012f));
+
+            if (topRow != null)
+                UiKit.SetAnchor(topRow, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 618f), new Vector2(1024f, 164f));
+
+            if (statusPillRt != null)
+            {
+                statusPillRt.SetParent(transform, false);
+                UiKit.SetAnchor(statusPillRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 764f), new Vector2(580f, 66f));
+            }
+
+            if (botRow != null)
+            {
+                UiKit.SetAnchor(botRow, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -594f), new Vector2(1024f, 164f));
+                botRow.SetAsLastSibling();
+            }
+
+            if (reactBar != null)
+            {
+                UiKit.SetAnchor(reactBar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 48f), new Vector2(570f, 106f));
+                reactBar.SetAsLastSibling();
+            }
+
+            _seatDiceDocks.Clear();
+            _seatDiceIdleIcons.Clear();
+            if (topRow != null)
+            {
+                CreateSeatDiceDock(topRow, PlayerColor.Green, isLeftSide: true);
+                CreateSeatDiceDock(topRow, PlayerColor.Yellow, isLeftSide: false);
+            }
+            if (botRow != null)
+            {
+                CreateSeatDiceDock(botRow, PlayerColor.Red, isLeftSide: true);
+                CreateSeatDiceDock(botRow, PlayerColor.Blue, isLeftSide: false);
+            }
+
+            if (_diceRect != null)
+            {
+                _diceRect.sizeDelta = new Vector2(142f, 142f);
+                _diceRect.SetAsLastSibling();
+            }
+            PositionDiceForSeat(_activeDiceSeat);
+        }
+
+        private void CreateSeatDiceDock(RectTransform row, PlayerColor color, bool isLeftSide)
+        {
+            string dockName = $"DiceDock_{color}";
+            var existing = row.Find(dockName) as RectTransform;
+            RectTransform dockRt;
+            if (existing != null)
+            {
+                dockRt = existing;
+            }
+            else
+            {
+                var panel = UiKit.CreatePanel(dockName, row, "dice_slot", false);
+                panel.color = new Color(1f, 1f, 1f, 0.62f);
+                dockRt = panel.rectTransform;
+                var idleDie = UiKit.CreateImage("IdleDieIcon", dockRt, LudoArtFactory.GetDiceSprite("white", 6), new Color(1f, 1f, 1f, 0.24f), false);
+                UiKit.StretchFill(idleDie.rectTransform, 18f, 18f, 18f, 18f);
+            }
+
+            Vector2 anchor = new Vector2(isLeftSide ? 0f : 1f, 0.5f);
+            float offsetX = isLeftSide ? 246f : -246f;
+            UiKit.SetAnchor(dockRt, anchor, anchor, new Vector2(0.5f, 0.5f), new Vector2(offsetX, 0f), new Vector2(142f, 142f));
+            _seatDiceDocks[color] = dockRt;
+            var iconTf = dockRt.Find("IdleDieIcon");
+            if (iconTf != null)
+                _seatDiceIdleIcons[color] = iconTf.gameObject;
+        }
+
+        private void PositionDiceForSeat(PlayerColor color)
+        {
+            _activeDiceSeat = color;
+            foreach (var kv in _seatDiceIdleIcons)
+            {
+                if (kv.Value != null)
+                    kv.Value.SetActive(kv.Key != color && _seatDiceDocks.TryGetValue(kv.Key, out var d) && d != null && d.gameObject.activeSelf);
+            }
+            SyncDiceDockPosition();
+        }
+
+        private void SyncDiceDockPosition()
+        {
+            if (_diceRect == null) return;
+            if (_seatDiceDocks.TryGetValue(_activeDiceSeat, out var dockRt) && dockRt != null)
+            {
+                _diceRect.position = dockRt.position;
             }
         }
     }

@@ -71,7 +71,7 @@ namespace LudoVibe
         public static AuthActionResult AlreadyLinkedConflict(string idToken, string suggestedName, string email)
             => new AuthActionResult(
                 false, false, true, AuthAccountKind.Guest, string.Empty, suggestedName, email,
-                "This Google account is already linked to another Ludo Vibe profile. Switch to that Google account instead?",
+                "This Google account is already linked to another LUDORA profile. Switch to that Google account instead?",
                 idToken);
 
         public static AuthActionResult Fail(AuthAccountKind currentKind, string msg)

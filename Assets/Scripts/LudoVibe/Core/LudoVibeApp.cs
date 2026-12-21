@@ -31,6 +31,7 @@ namespace LudoVibe
 
         [SerializeField] private Canvas rootCanvas;
         [SerializeField] private RectTransform portraitViewport;
+        public RectTransform PortraitViewport => portraitViewport;
         [SerializeField] private GameObject screenLobby;
         [SerializeField] private GameObject screenInventory;
         [SerializeField] private GameObject screenShop;
@@ -49,12 +50,20 @@ namespace LudoVibe
         public MatchRecoveryManager Recovery { get; private set; }
         public MatchEventDispatcher Events { get; private set; }
         public GameplayAnalytics Analytics { get; private set; }
+        public FirebaseAnalyticsService CloudAnalytics { get; private set; }
         public UgsAuthenticationService Auth { get; private set; }
         public OnlineMatchCoordinator Online { get; private set; }
         public OnlineRoomOverlay OnlineOverlay => _onlineOverlay;
         public AuthLoginOverlay AuthOverlay => _authOverlay;
+        public ForceUpdateService ForceUpdate { get; private set; }
+        public ForceUpdateOverlay ForceUpdateOverlay => _forceUpdateOverlay;
+        public bool IsForceUpdateRequired => _forceUpdateRequired;
         public IAdService Ads { get; set; }
         public IIapService Iap { get; set; }
+
+        public bool IsAdsEnabled => Ads != null && Ads.Availability != ProviderAvailabilityStatus.Unavailable;
+        public bool IsIapEnabled => Iap != null && Iap.Availability != ProviderAvailabilityStatus.Unavailable;
+        public bool IsMonetizationEnabled => IsAdsEnabled || IsIapEnabled;
 
         public GameRunState RunState { get; private set; } = GameRunState.Title;
         public ScreenId ActiveScreen { get; private set; } = ScreenId.Lobby;
@@ -88,12 +97,15 @@ namespace LudoVibe
         private readonly MatchSetupConfig _setupConfig = new MatchSetupConfig();
         private OnlineRoomOverlay _onlineOverlay;
         private AuthLoginOverlay _authOverlay;
+        private ForceUpdateOverlay _forceUpdateOverlay;
+        private bool _forceUpdateRequired;
 
         private float _timerShort = 10540f;  // 02:55:40
         private float _timerLong  = 43194f;  // 11h 59m 54s
         private float _timerDiwali = 88210f; // 24h 30m 10s
         private float _timerUiAccum;
         private bool _matchSetupBonusInFlight;
+        private bool _googleLinkInFlight;
 
         public event Action<GameRunState> OnRunStateChanged;
 
@@ -107,6 +119,8 @@ namespace LudoVibe
         private void Awake()
         {
             Instance = this;
+            ApplyFrameRatePolicy();
+            CrashDiagnosticsService.Initialize(SuppressLiveServicesForTests);
             State = new GameStateManager();
             Transactions = new MatchTransactionManager(State);
             Recovery = new MatchRecoveryManager();
@@ -114,7 +128,36 @@ namespace LudoVibe
             Analytics = new GameplayAnalytics();
             Auth = new UgsAuthenticationService();
             Online = new OnlineMatchCoordinator(this, Auth);
+            ForceUpdate = new ForceUpdateService();
+            var monetizationCfg = LudoraMonetizationConfig.LoadOrDefault();
+            CloudAnalytics = new FirebaseAnalyticsService(monetizationCfg.EnableGoogleAnalytics);
+            CloudAnalytics.Attach(Analytics);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (monetizationCfg.CanRunRealAds(Debug.isDebugBuild))
+            {
+                Ads = AdMobMediatedAdService.CreateAndInitialize(
+                    monetizationCfg,
+                    () => State != null && State.IsNoAdsActive,
+                    (canRequestAds, _privacyRequired) =>
+                    {
+                        CloudAnalytics?.ApplyConsent(canRequestAds, canRequestAds, canRequestAds);
+                        if (canRequestAds)
+                            CloudAnalytics?.LogEvent("app_open", new Dictionary<string, object> { ["platform"] = "android" });
+                    },
+                    (format, adapter) => Analytics?.Track("ad_impression", ActiveMatchId, new Dictionary<string, object>
+                    {
+                        ["ad_format"] = format,
+                        ["ad_adapter"] = adapter
+                    }),
+                    Debug.isDebugBuild);
+            }
+            else
+            {
+                Ads = ServiceProviderFactory.CreateDefaultAdService();
+            }
+#else
             Ads = ServiceProviderFactory.CreateDefaultAdService();
+#endif
             Iap = ServiceProviderFactory.CreateDefaultIapService();
             Debug.Log($"[LudoVibe] Providers initialized: Ads={Ads.ProviderName} ({Ads.Availability}), Iap={Iap.ProviderName} ({Iap.Availability})");
 
@@ -145,6 +188,22 @@ namespace LudoVibe
             RefreshAllViews();
             if (SuppressLiveServicesForTests) return;
 
+            // Block immediately on frame 1 if a previous session already learned this build is outdated.
+            ApplyForceUpdateEvaluation(ForceUpdate.EvaluateCachedOnly());
+            if (_forceUpdateRequired)
+            {
+                // Still wait for services so an admin rollback on Remote Config can unlock the build.
+                await PlayerAuthentication.ServicesReady;
+                if (this == null) return;
+                if (Auth.IsSignedIn)
+                {
+                    await State.RefreshAppConfigAsync();
+                    if (this == null) return;
+                    ApplyForceUpdateFromAppConfig(State.LastAppConfig);
+                }
+                if (_forceUpdateRequired) return;
+            }
+
             await PlayerAuthentication.ServicesReady;
             if (this == null) return;
 
@@ -159,6 +218,8 @@ namespace LudoVibe
 
             await State.InitializeLiveServicesAsync();
             if (this == null) return; // Scene may have been unloaded while awaiting network
+            ApplyForceUpdateFromAppConfig(State.LastAppConfig);
+            if (_forceUpdateRequired) return;
             await Auth.RefreshAccountKindAsync();
             EnforceLiveOpsModalGate();
             RefreshAllViews();
@@ -247,16 +308,56 @@ namespace LudoVibe
         {
             if (hasFocus && State != null && !SuppressLiveServicesForTests)
             {
+                if (ForceUpdate != null)
+                    ApplyForceUpdateEvaluation(ForceUpdate.EvaluateCachedOnly());
                 _ = RefreshLiveOpsAndViewsAsync();
             }
         }
 
-        private async System.Threading.Tasks.Task RefreshLiveOpsAndViewsAsync()
+        public async System.Threading.Tasks.Task RefreshAppConfigAndForceUpdateAsync()
         {
-            await State.RefreshLiveOpsFlagAsync();
+            if (State == null || SuppressLiveServicesForTests) return;
+            LiveOpsAppConfig cfg = await State.RefreshAppConfigAsync();
             if (this == null) return;
+            ApplyForceUpdateFromAppConfig(cfg);
+            if (_forceUpdateRequired) return;
             EnforceLiveOpsModalGate();
             RefreshAllViews();
+        }
+
+        private async System.Threading.Tasks.Task RefreshLiveOpsAndViewsAsync()
+        {
+            await RefreshAppConfigAndForceUpdateAsync();
+        }
+
+        public void ApplyForceUpdateFromAppConfig(LiveOpsAppConfig cfg)
+        {
+            if (ForceUpdate == null) return;
+            ForceUpdateEvaluation eval = ForceUpdate.EvaluateRemotePolicy(
+                ForceUpdatePolicy.FromLiveOps(cfg),
+                cfg.FromRemote);
+            ApplyForceUpdateEvaluation(eval);
+        }
+
+        public void ApplyForceUpdateEvaluation(ForceUpdateEvaluation eval)
+        {
+            bool required = eval != null && eval.IsUpdateRequired;
+            _forceUpdateRequired = required;
+            EnsureForceUpdateOverlay();
+
+            if (required)
+            {
+                Time.timeScale = 0f;
+                SfxManager.Instance?.SetPausedMellow(true);
+                _forceUpdateOverlay?.Show(eval);
+                _forceUpdateOverlay?.EnsureOnTop();
+            }
+            else
+            {
+                _forceUpdateOverlay?.Hide();
+                Time.timeScale = RunState == GameRunState.Paused ? 0f : 1f;
+                SfxManager.Instance?.SetPausedMellow(RunState == GameRunState.Paused);
+            }
         }
 
         public static bool IsLiveOpsModal(ModalId id) =>
@@ -281,6 +382,11 @@ namespace LudoVibe
             Online?.OnApplicationPause(pauseStatus);
         }
 
+        private void OnDestroy()
+        {
+            CloudAnalytics?.Dispose();
+        }
+
         private void OnApplicationQuit()
         {
             if (PersistenceFrozenForTests) return;
@@ -296,6 +402,15 @@ namespace LudoVibe
                 Recovery.SaveLudoSnapshot(ludoView.Engine);
             else if (ActiveScreen == ScreenId.SnakeLadder && snakeView != null && snakeView.Engine.IsActive)
                 Recovery.SaveSnakeSnapshot(snakeView.Engine);
+        }
+
+        public static void ApplyFrameRatePolicy()
+        {
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            Screen.fullScreen = true;
+#endif
         }
 
         private SfxManager EnsureAudioManager()
@@ -409,6 +524,19 @@ namespace LudoVibe
             modals.BindRuntime(this);
 
             EnsureOnlineOverlay();
+            EnsureSafeAreaFitter();
+        }
+
+        private void EnsureSafeAreaFitter()
+        {
+            if (portraitViewport == null) return;
+            var fitter = portraitViewport.GetComponent<SafeAreaViewportFitter>();
+            if (fitter == null)
+                fitter = portraitViewport.gameObject.AddComponent<SafeAreaViewportFitter>();
+            RectTransform shadowRt = rootCanvas != null
+                ? rootCanvas.transform.Find("PortraitFrameShadow") as RectTransform
+                : null;
+            fitter.Bind(portraitViewport, shadowRt);
         }
 
         private void EnsureOnlineOverlay()
@@ -424,9 +552,24 @@ namespace LudoVibe
                 _onlineOverlay.BindRuntime(this, Online);
             }
             EnsureAuthOverlay();
+            EnsureForceUpdateOverlay();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             EnsureDiagnosticsOverlay();
 #endif
+        }
+
+        private void EnsureForceUpdateOverlay()
+        {
+            if (_forceUpdateOverlay != null || portraitViewport == null) return;
+            var go = new GameObject("ForceUpdateOverlay", typeof(RectTransform));
+            go.transform.SetParent(portraitViewport, false);
+            var rt = go.GetComponent<RectTransform>();
+            UiKit.StretchFill(rt);
+            _forceUpdateOverlay = go.AddComponent<ForceUpdateOverlay>();
+            _forceUpdateOverlay.Build(rt);
+            _forceUpdateOverlay.BindCallbacks(
+                eval => ForceUpdateService.OpenPlayStore(eval?.PlayStoreMarketUrl, eval?.PlayStoreHttpsUrl),
+                ForceUpdateService.ExitAppImmediately);
         }
 
         private void EnsureAuthOverlay()
@@ -441,14 +584,22 @@ namespace LudoVibe
             _authOverlay.BindRuntime(this, Auth);
         }
 
+        public void ShowAdPrivacyOptions()
+        {
+            if (Ads is AdMobMediatedAdService admob)
+                admob.ShowPrivacyOptionsForm();
+        }
+
         public void OpenAuthLogin(bool isWelcomeMode = false)
         {
+            if (_forceUpdateRequired) { _forceUpdateOverlay?.EnsureOnTop(); return; }
             EnsureAuthOverlay();
             _authOverlay?.Open(isWelcomeMode);
         }
 
         public async void StartLinkOrSignInWithGoogle()
         {
+            if (_googleLinkInFlight) return;
             EnsureAuthOverlay();
             if (Auth == null) return;
             if (!Auth.IsSignedIn)
@@ -456,26 +607,34 @@ namespace LudoVibe
                 _authOverlay?.Open(isWelcomeMode: false);
                 return;
             }
-            ShowToast("Opening Google sign-in...");
-            var res = await Auth.LinkGuestWithGoogleAsync();
-            if (this == null) return;
-            if (res.Succeeded)
+            _googleLinkInFlight = true;
+            try
             {
-                if (!string.IsNullOrWhiteSpace(res.SuggestedDisplayName) &&
-                    string.Equals(State.Data.PlayerName, "SUPER PLAYER", StringComparison.OrdinalIgnoreCase))
-                    State.SetProfile(res.SuggestedDisplayName, State.Data.AvatarIndex);
-                if (!SuppressLiveServicesForTests)
-                    await State.PullAndMergeCloudSaveAsync();
-                ShowToast(res.UserMessage);
-                RefreshAllViews();
+                ShowToast("Opening Google sign-in...");
+                var res = await Auth.LinkGuestWithGoogleAsync();
+                if (this == null) return;
+                if (res.Succeeded)
+                {
+                    if (!string.IsNullOrWhiteSpace(res.SuggestedDisplayName) &&
+                        string.Equals(State.Data.PlayerName, "SUPER PLAYER", StringComparison.OrdinalIgnoreCase))
+                        State.SetProfile(res.SuggestedDisplayName, State.Data.AvatarIndex);
+                    if (!SuppressLiveServicesForTests)
+                        await State.PullAndMergeCloudSaveAsync();
+                    ShowToast(res.UserMessage);
+                    RefreshAllViews();
+                }
+                else if (res.AccountAlreadyLinked)
+                {
+                    _authOverlay?.ShowAccountAlreadyLinkedPrompt(res.PendingGoogleIdToken, res.SuggestedDisplayName, res.Email);
+                }
+                else
+                {
+                    ShowToast(res.UserMessage);
+                }
             }
-            else if (res.AccountAlreadyLinked)
+            finally
             {
-                _authOverlay?.ShowAccountAlreadyLinkedPrompt(res.PendingGoogleIdToken, res.SuggestedDisplayName, res.Email);
-            }
-            else
-            {
-                ShowToast(res.UserMessage);
+                _googleLinkInFlight = false;
             }
         }
 
@@ -520,6 +679,7 @@ namespace LudoVibe
 
         public void OpenOnlineLobby()
         {
+            if (_forceUpdateRequired) { _forceUpdateOverlay?.EnsureOnTop(); return; }
             EnsureOnlineOverlay();
             _onlineOverlay?.OpenHome();
         }
@@ -577,6 +737,7 @@ namespace LudoVibe
 
         public void GoScreen(ScreenId screenId)
         {
+            if (_forceUpdateRequired) { _forceUpdateOverlay?.EnsureOnTop(); return; }
             if (Transitions != null && Transitions.IsTransitioning) return;
             if (Modals.ActiveModal != ModalId.None) Modals.Close(true);
             Transitions.CrossFade(() =>
@@ -596,12 +757,18 @@ namespace LudoVibe
             {
                 SetRunState(GameRunState.Title);
                 SfxManager.Instance?.SetMusicTrack(MusicTrack.Lobby);
+                if (Ads is AdMobMediatedAdService admobLobby) admobLobby.SetBannerAllowedOnCurrentScreen(true);
             }
             else
             {
                 SetRunState(GameRunState.Playing);
                 SfxManager.Instance?.SetMusicTrack(MusicTrack.Gameplay);
+                if (Ads is AdMobMediatedAdService admobGame) admobGame.SetBannerAllowedOnCurrentScreen(false);
             }
+
+            string authKind = Auth != null ? Auth.AccountKind.ToString() : "None";
+            string onlineState = Online != null ? Online.State.ToString() : "Idle";
+            CrashDiagnosticsService.SetContext(screenId.ToString(), ActiveMatchMode.ToString(), authKind, onlineState);
         }
 
         private bool _practiceAutoSelected;
@@ -610,6 +777,7 @@ namespace LudoVibe
 
         public void OpenSetup(GameMode mode)
         {
+            if (_forceUpdateRequired) { _forceUpdateOverlay?.EnsureOnTop(); return; }
             _setupConfig.Mode = mode;
             PrepareSetupConfig();
             Modals.OpenMatchSetup(_setupConfig);
@@ -640,10 +808,23 @@ namespace LudoVibe
 
         public void OpenModal(ModalId id)
         {
+            if (_forceUpdateRequired) { _forceUpdateOverlay?.EnsureOnTop(); return; }
             if (IsLiveOpsModal(id) && State != null && !State.LiveOpsEnabled)
             {
                 SfxManager.Instance?.Play(SfxId.Invalid);
                 ShowToast("Live events are currently unavailable.");
+                return;
+            }
+            if (id == ModalId.RewardRush && !IsAdsEnabled)
+            {
+                SfxManager.Instance?.Play(SfxId.Invalid);
+                ShowToast("Reward videos are not active in Free Play mode.");
+                return;
+            }
+            if ((id == ModalId.RenewNoAds || id == ModalId.CoinOffer || id == ModalId.DiwaliSpecial) && !IsIapEnabled)
+            {
+                SfxManager.Instance?.Play(SfxId.Invalid);
+                ShowToast("Store offers are not active in Free Play mode.");
                 return;
             }
 
@@ -659,6 +840,7 @@ namespace LudoVibe
                 case ModalId.DailySpin:     Modals.OpenDailySpin(); break;
                 case ModalId.Profile:       Modals.OpenProfile(); break;
                 case ModalId.Settings:      OpenPauseSettings(); break;
+                case ModalId.PrivacyLegal:  Modals.OpenPrivacyLegal(); break;
             }
         }
 
@@ -672,6 +854,7 @@ namespace LudoVibe
 
         public void OnModalClosed()
         {
+            if (_forceUpdateRequired) { _forceUpdateOverlay?.EnsureOnTop(); return; }
             if (RunState == GameRunState.Paused && IsInGameplayScreen())
                 SetRunState(GameRunState.Playing);
             RefreshAllViews();
@@ -684,13 +867,17 @@ namespace LudoVibe
 
         public void StartConfiguredMatch(MatchSetupConfig cfg)
         {
+            if (_forceUpdateRequired) { _forceUpdateOverlay?.EnsureOnTop(); return; }
             if (Transitions != null && Transitions.IsTransitioning) return;
 
             int fee = cfg.EntryFee;
             if (!Transactions.BeginMatchEntry(cfg.Mode, cfg.PlayerCount, fee, out var tx, out string err, null, cfg.IsPractice))
             {
                 SfxManager.Instance?.Play(SfxId.Invalid);
-                ShowToast(err ?? "Not enough coins! Tap GET +500 or lower Entry Fee.");
+                string fallback = IsAdsEnabled
+                    ? "Not enough coins! Tap GET +500 or lower Entry Fee."
+                    : "Not enough coins! Lower Entry Fee or try Free Practice.";
+                ShowToast(err ?? fallback);
                 return;
             }
 
@@ -774,6 +961,7 @@ namespace LudoVibe
         /// </summary>
         public void RestartActiveMatch()
         {
+            if (_forceUpdateRequired) { _forceUpdateOverlay?.EnsureOnTop(); return; }
             if (Transitions != null && Transitions.IsTransitioning) return;
 
             // Mark any still-running match abandoned before opening a fresh paid match
@@ -847,6 +1035,8 @@ namespace LudoVibe
             LudoView.StopMatch();
             SnakeView.StopMatch();
             SetRunState(GameRunState.Title);
+            if (!_forceUpdateRequired && Ads is AdMobMediatedAdService admobPostMatch)
+                admobPostMatch.TryShowPostMatchInterstitial();
             GoScreen(ScreenId.Lobby);
         }
 
@@ -1142,6 +1332,11 @@ namespace LudoVibe
 
         public void HandleBackPress()
         {
+            if (_forceUpdateRequired || (_forceUpdateOverlay != null && _forceUpdateOverlay.IsOpen))
+            {
+                _forceUpdateOverlay?.HandleBackPress();
+                return;
+            }
             if (_authOverlay != null && _authOverlay.IsOpen)
             {
                 _authOverlay.HandleBackPress();

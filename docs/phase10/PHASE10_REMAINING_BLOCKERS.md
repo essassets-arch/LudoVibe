@@ -1,7 +1,8 @@
-# Ludo Vibe — Phase 10 Remaining Blockers & Gate Status
+# LUDORA — Phase 10 / Phase 11 Remaining Blockers & Gate Status
 
-**Report Date:** `2026-12-18 13:46 +05:30`  
-**Base Commit:** `a3fd59d` (with verified Phase 9 working tree — `265 / 265` automated tests passing)
+**Report Date:** `2026-12-18 16:22 +05:30`  
+**App Name & Package ID:** **`LUDORA`** (`com.emperorsmartsolutions.ludora`)  
+**Base Commit:** `d297d8aeb235bc50bff2d78592c24d11f8f08239` (+ Phase 11 & LUDORA working tree — **`283 / 283` automated tests passing**)
 
 ---
 
@@ -9,35 +10,27 @@
 
 | Gate | Description | Status | Evidence / Notes |
 | :---: | :--- | :---: | :--- |
-| **Phase 9 Baseline** | Automated EditMode + PlayMode + Two-Peer NGO UDP | **PASS (`265 / 265`)** | `227` EditMode + `38` PlayMode (`3` two-peer NGO UDP tests); `0` errors. |
-| **Gate 1** | Read-Only Repository & `Main.unity` Review | **PASS** | [PHASE10_PREBUILD_AUDIT.md](file:///d:/LudoVibe/docs/phase10/PHASE10_PREBUILD_AUDIT.md); `Assets/Scenes/Main.unity` = `0` diff lines; all 7 pre-existing modified files preserved. |
-| **Gate 2 (`BLK-01`)** | Unity Dashboard Relay / Auth / Multiplayer Verification | **BLOCKED (`UNVERIFIED`)** | [PHASE10_RELAY_PROVISIONING_REPORT.md](file:///d:/LudoVibe/docs/phase10/PHASE10_RELAY_PROVISIONING_REPORT.md); `https://cloud.unity.com` redirected to `https://login.unity.com/en/sign-in` (`LOGIN_REQUIRED`). Also spotted local `cloudEnabled: 0` in `ProjectSettings.asset:731`. |
-| **Gate 3** | Android Development APK & Windows x64 Development Player | **BLOCKED (Held by Gate 2)** | Held per Phase 10 Stop Condition (`"After Gates 1 and 2"` / `"Stop and report if BLK-01 cannot be verified"`). `PHASE10_BUILD_REPORT.md` not yet generated. |
-| **Gate 4** | Physical QA Hardware Prerequisites | **BLOCKED (`0` Android Devices)** | `adb.exe devices -l` confirmed **`0` physical Android devices** attached to this workstation. |
-| **Gate 5 (`QA-MP-01`)** | Physical Android ↔ Android 2P Match | **BLOCKED / NOT EXECUTED** | Blocked by `BLK-01` + Gate 3 builds + 2 physical Android devices unavailable. `PHASE10_QA_MP_01_REPORT.md` pending execution. |
-| **Gate 5 (`QA-MP-02`)** | Physical Android Host ↔ Windows Guest 2P Match | **BLOCKED / NOT EXECUTED** | Blocked by `BLK-01` + Gate 3 builds + 1 physical Android device unavailable. `PHASE10_QA_MP_02_REPORT.md` pending execution. |
-| **Step 5 (`QA-MP-03`–`15`)** | Remaining 13 Physical Cross-Network Scenarios | **NOT EXECUTED** | Strictly gated behind documented `QA-MP-01` and `QA-MP-02` results. |
+| **Automated Test Suite** | EditMode (`240`, incl. Safe-Area & Cloud Diagnostics) + PlayMode (`43`, incl. Two-Peer NGO UDP, Google/Guest Auth, 60 FPS, Free-Only v1, Privacy modal) | **PASS (`283 / 283`)** | `0` failed, `0` compile errors on Unity `6000.6.11f1`. |
+| **Gate 1** | Read-Only Repository & `Main.unity` Review | **PASS** | `Assets/Scenes/Main.unity` = `0` diff lines. |
+| **Gate 2 (`BLK-01`)** | Unity Cloud & Google Cloud OAuth Provisioning | **PASS** | Unity Cloud `emperorsmartsolutions` / `8946862a-0fd6-4685-a1f7-f493817af275` (`production`) live with Auth, Google IdP, Cloud Save, Relay, Sessions & Cloud Diagnostics enabled. GCP `ludo-vibe-518109` Branding = **`LUDORA`**, `LUDORA Android (Upload)` & `LUDORA Android (Debug)` OAuth clients live (`com.emperorsmartsolutions.ludora`), Audience kept in **`Testing`**. |
+| **Gate 3** | LUDORA Development & Release Builds (Android APK, Signed Release AAB, Windows Dev & Release) | **PASS** | [PHASE10_BUILD_REPORT.md](file:///d:/LudoVibe/docs/phase10/PHASE10_BUILD_REPORT.md) — `LUDORA-Dev.apk` (`60.39 MB`), `LUDORA-Release.aab` (`46.93 MB`, `jar verified.`, R8 DEX verified), Windows Dev & Release (`Diag=False` strip verified). |
+| **Phase 11 & P1 Polish** | Store Identity (`LUDORA` / `com.emperorsmartsolutions.ludora`), Upload Keystore, Target API 36, 60 FPS, Safe-Area Fitter, Cloud Diagnostics, ASTC, SpriteAtlas V2, R8, Tapjacking, Free-Only v1, `512×512` Icon, `1024×500` Feature Graphic & Static Legal Website | **PASS** | [PHASE11_ANDROID_RELEASE_PREP_REPORT.md](file:///d:/LudoVibe/docs/phase11/PHASE11_ANDROID_RELEASE_PREP_REPORT.md), `StoreAssets/`, and `docs/legal-site/`. |
+| **Gate 4 & 5 (`QA-MP-01`–`15`)** | Physical 2-Phone Cross-Network Relay + Native Android Google Sign-In QA | **NOT EXECUTED (`0 / 15`)** | Blocked strictly on physical Android hardware availability. |
+| **Play Store Public Rollout** | HTTPS Legal Hosting, Keystore Backup, OAuth Production Flip, Closed Testing (12+ testers × 14d) | **PENDING** | Upload `LUDORA-Release.aab` to Internal Testing first; keep GCP OAuth in **`Testing`** until physical Android Google Sign-In passes! |
 
 ---
 
-## 2. Exact Active Blockers Requiring User Action
+## 2. Exact Remaining Human / Store Actions
 
-1. **`BLK-01` — Unity Cloud Dashboard Authentication Required (P0):**
-   - Automated browser check hit `https://login.unity.com/en/sign-in` (`LOGIN_REQUIRED`).
-   - Action needed: Sign in manually in the open Chrome tab (or provide read-only status/screenshots of `4514b9a4-4332-42e9-aa89-a49cca43449c` → `Authentication`, `Multiplayer Services`, `Relay`, `Environments`).
-2. **`BLK-01B` — Local `cloudEnabled: 0` Discrepancy (P1 — Investigation Needed):**
-   - `ProjectSettings/ProjectSettings.asset:731` currently serializes `cloudEnabled: 0` even though `cloudProjectId: 4514b9a4-4332-42e9-aa89-a49cca43449c`, `organizationId: unity_f053840737d34fb3f9f7`, `UnityConnectSettings.m_Enabled: 1`, and `com.unity.services.core/Settings.json` (`production`) are present.
-   - Action needed: Verify Unity Editor Services link status after Dashboard sign-in; do not alter without explicit authorization.
-3. **`BLK-02` — Zero Physical Android Devices Attached (P0 for Gates 4–5):**
-   - `adb devices -l` returned `0` devices.
-   - Action needed: Connect 2 physical Android phones (USB debugging enabled, or install Development APK manually onto 2 phones) to execute `QA-MP-01` and `QA-MP-02` over independent networks.
-
----
-
-## 3. Clear Separation of Proven vs. Unproven Verification Tiers
-
-- **Automated Local Verification (`265 / 265`):** **VERIFIED**
-- **Genuine Two-Peer NGO UDP Verification (`3 / 3`):** **VERIFIED**
-- **Unity Dashboard Provisioning (`BLK-01`):** **UNVERIFIED (`LOGIN_REQUIRED`)**
-- **Physical Cross-Device Relay Verification (`0 / 15`):** **NOT EXECUTED / BLOCKED**
-- **Full Production Release Readiness:** **NOT READY** (zero-economy private room restriction stays enforced until live Relay QA passes and any future server-authoritative trust boundary is built).
+1. **`BLK-02` — Physical Android Devices for Live Cross-Network QA (P0):**
+   - Install `D:\LudoVibe\Builds\Android\LUDORA-Dev.apk` on 2 real Android phones (and run `D:\LudoVibe\Builds\Windows\LUDORA-Dev\LUDORA.exe` on Windows).
+   - Verify native Android Google Sign-In (`Continue with Google` with test accounts `emperorsmartsolutions@gmail.com` / `karanmack5356@gmail.com`), Safe-Area notch/gesture clearance, sustained 60 FPS / PSS RAM, and execute `QA-MP-01`..`QA-MP-15`.
+2. **`BLK-03` — Upload Keystore Off-Machine Backup (P0):**
+   - Copy `C:\Users\SYSTEM3\.ess-keystores\ludovibe-upload.keystore` and `ludovibe-keystore-credentials.txt` to **two independent encrypted backups** (never Git).
+3. **`BLK-04` — Legal Website & Play Console Setup (COMPLETE — Staged on Publishing Overview):**
+   - **DONE:** Live single-file Privacy Policy & Account Deletion page verified `200 OK` at `https://emperorsmartsolutions.com/ludora/privacy-policy.html`.
+   - **DONE:** Play Console app **LUDORA** (`com.emperorsmartsolutions.ludora`, App ID `4973915371608573761`) has `12 / 12` setup tasks complete, **Internal Testing** (`1.0 (1)`) **`Active`** (`https://play.google.com/apps/internaltest/4701056732729747352`), Default Store Listing (`Concept3_CrownedMedallion_512x512.png`, `PlayStore_FeatureGraphic_1024x500.png`, 6 `1080×1920` screenshots, zero warnings) saved, **Production** track configured for **178 countries/regions** with `0` errors (`1` non-blocking native debug symbols warning), and all **13 changes** staged on **Publishing overview** awaiting final click on **`Submit 13 changes for review`**.
+4. **`BLK-05` — Google OAuth Consent Screen (`ludo-vibe-518109`) (DONE — `In production`):**
+   - **DONE:** Promoted to **`In production`** (`External`; verification not required since only non-sensitive scopes are requested) with all 3 Android OAuth clients registered (`Play Signing` `51:FB:FA:04:...`, `Upload` `1D:A9:4C:96:...`, `Debug` `18:9C:29:83:...`) and live `emperorsmartsolutions.com` branding URLs saved.
+5. **`BLK-06` — Final Pre-Submit Phone Smoke Check:**
+   - Before clicking **`Submit 13 changes for review`** on Publishing overview, verify on-device Google Sign-In + Cloud Save + 2-phone Online Private Room match (`QA-MP-01`) via the live Internal Testing link.

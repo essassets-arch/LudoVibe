@@ -27,6 +27,7 @@ namespace LudoVibe
 
         public PlayerSaveData Data { get; private set; }
         public bool LiveOpsEnabled { get; private set; } = true;
+        public LiveOpsAppConfig LastAppConfig { get; private set; } = LiveOpsAppConfig.DefaultFallback;
         public bool CloudReady { get; private set; }
         public int CloudSyncAttempts { get; private set; }
 
@@ -387,17 +388,32 @@ namespace LudoVibe
             return list;
         }
 
-        public async Task RefreshLiveOpsFlagAsync()
+        public async Task<LiveOpsAppConfig> RefreshAppConfigAsync()
         {
-            if (!Application.isPlaying) return;
+            if (!Application.isPlaying) return LiveOpsAppConfig.DefaultFallback;
             try
             {
-                LiveOpsEnabled = await LiveOps.IsEnabledAsync();
+                LiveOpsAppConfig cfg = await LiveOps.FetchAppConfigAsync();
+                ApplyAppConfig(cfg);
+                return cfg;
             }
             catch
             {
                 LiveOpsEnabled = true;
+                LastAppConfig = LiveOpsAppConfig.DefaultFallback;
+                return LastAppConfig;
             }
+        }
+
+        public void ApplyAppConfig(LiveOpsAppConfig cfg)
+        {
+            LastAppConfig = cfg;
+            LiveOpsEnabled = cfg.LiveOpsEnabled;
+        }
+
+        public async Task RefreshLiveOpsFlagAsync()
+        {
+            await RefreshAppConfigAsync();
         }
 
         public void SetLiveOpsEnabled(bool enabled)

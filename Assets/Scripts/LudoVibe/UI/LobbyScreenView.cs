@@ -67,27 +67,15 @@ namespace LudoVibe
             _logoBasePos = new Vector2(0f, -8f);
             UiKit.SetAnchor(_logoRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), _logoBasePos, new Vector2(552f, 426f));
 
-            // Crisp L U D O letters inside the 4 white circles (SVG cx: 46,95,145,194 of 240; cy: 74 of 185)
-            string[] letters = { "L", "U", "D", "O" };
-            Color[] lColors = { Palette.Hex("#FFD11A"), Palette.Hex("#FF2B3D"), Palette.Hex("#2CA3FF"), Palette.Hex("#1FD636") };
-            float[] svgXs = { 46f, 95f, 145f, 194f };
-            for (int i = 0; i < 4; i++)
-            {
-                float lx = (svgXs[i] / 240f - 0.5f) * 552f;
-                float ly = (0.5f - 74f / 185f) * 426f;
-                var lt = UiKit.CreateText($"Logo_{letters[i]}", _logoRect, letters[i], 70f, lColors[i], TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Medium);
-                UiKit.SetAnchor(lt.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(lx, ly), new Vector2(104f, 104f));
-            }
-
-            // Chunky standalone 3D golden VIBE lettering with thick warm-brown stroke (exact ludo.html!)
-            float vibeY = (0.5f - 116f / 185f) * 426f;
-            var vibeShadow = UiKit.CreateText("LogoVibeDepth", _logoRect, "VIBE", 122f, Palette.Hex("#632600"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Warm);
+            // Chunky standalone 3D golden LUDORA lettering centered across the royal-navy & gold crest
+            float brandY = (0.5f - 85f / 185f) * 426f;
+            var vibeShadow = UiKit.CreateText("LogoVibeDepth", _logoRect, "LUDORA", 104f, Palette.Hex("#632600"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Warm);
             vibeShadow.overflowMode = TextOverflowModes.Overflow;
-            UiKit.SetAnchor(vibeShadow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, vibeY - 9f), new Vector2(480f, 196f));
+            UiKit.SetAnchor(vibeShadow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, brandY - 8f), new Vector2(520f, 150f));
 
-            var vibeTxt = UiKit.CreateText("LogoVibe", _logoRect, "VIBE", 122f, Palette.Hex("#FFE43B"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Warm);
+            var vibeTxt = UiKit.CreateText("LogoVibe", _logoRect, "LUDORA", 104f, Palette.Hex("#FFE43B"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Warm);
             vibeTxt.overflowMode = TextOverflowModes.Overflow;
-            UiKit.SetAnchor(vibeTxt.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, vibeY), new Vector2(480f, 196f));
+            UiKit.SetAnchor(vibeTxt.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, brandY), new Vector2(520f, 150f));
 
             // 2x2 Glossy Dome Mode Cards Grid (exact 05.png spacing & proportions)
             var gridRt = UiKit.CreateRect("ModesGrid", parent);
@@ -134,10 +122,48 @@ namespace LudoVibe
             }
             UiKit.BindButton(_modeOnlineBtn, () => _app.OpenOnlineLobby());
 
-            UiKit.BindBottomNavBar(_bottomNav, id => _app.GoScreen(id), mId => _app.OpenModal(mId));
+            UiKit.BindBottomNavBar(_bottomNav, id => _app.GoScreen(id), mId => _app.OpenModal(mId),
+                () => { if (_app.IsIapEnabled) _app.OpenModal(ModalId.DiwaliSpecial); else _app.ShowToast("More events coming soon!"); });
 
-            // Capture any Inspector reposition of HeroLogo as the new bobbing base!
-            if (_logoRect != null) _logoBasePos = _logoRect.anchoredPosition;
+            // Capture any Inspector reposition of HeroLogo as the new bobbing base and apply LUDORA branding cleanly at runtime
+            if (_logoRect != null)
+            {
+                _logoBasePos = _logoRect.anchoredPosition;
+                ApplyLudoraHeroBrand();
+            }
+        }
+
+        private void ApplyLudoraHeroBrand()
+        {
+            if (_logoRect == null) return;
+            var logoImg = _logoRect.GetComponent<UnityEngine.UI.Image>();
+            if (logoImg != null)
+                logoImg.sprite = LudoArtFactory.GetHeroLogoSprite();
+
+            string[] legacyLetters = { "Logo_L", "Logo_U", "Logo_D", "Logo_O" };
+            for (int i = 0; i < legacyLetters.Length; i++)
+            {
+                var child = _logoRect.Find(legacyLetters[i]);
+                if (child != null) child.gameObject.SetActive(false);
+            }
+
+            float brandY = (0.5f - 85f / 185f) * 426f;
+            var depthTxt = _logoRect.Find("LogoVibeDepth")?.GetComponent<TextMeshProUGUI>();
+            if (depthTxt != null)
+            {
+                depthTxt.text = "LUDORA";
+                depthTxt.fontSize = 104f;
+                depthTxt.overflowMode = TextOverflowModes.Overflow;
+                UiKit.SetAnchor(depthTxt.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, brandY - 8f), new Vector2(520f, 150f));
+            }
+            var mainTxt = _logoRect.Find("LogoVibe")?.GetComponent<TextMeshProUGUI>();
+            if (mainTxt != null)
+            {
+                mainTxt.text = "LUDORA";
+                mainTxt.fontSize = 104f;
+                mainTxt.overflowMode = TextOverflowModes.Overflow;
+                UiKit.SetAnchor(mainTxt.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, brandY), new Vector2(520f, 150f));
+            }
         }
 
         private enum MetaBadgeKind { None, CircleWhite, CircleGold, PillRed }
@@ -231,14 +257,21 @@ namespace LudoVibe
                 if (_topBar.NameText != null) _topBar.NameText.text = state.Data.PlayerName;
                 if (_topBar.AvatarImage != null) _topBar.AvatarImage.sprite = LudoArtFactory.GetAvatarSprite(state.Data.AvatarIndex, false);
             }
+            bool adsEnabled = _app == null || _app.IsAdsEnabled;
+            bool iapEnabled = _app == null || _app.IsIapEnabled;
+
             if (_spinTimerText != null) _spinTimerText.text = shortTimerText;
             if (_noAdsTimerText != null) _noAdsTimerText.text = shortTimerText;
             if (_spinNotifDot != null) _spinNotifDot.SetActive(!spinClaimed && state.LiveOpsEnabled);
             if (_spinBtn != null && _spinBtn.transform.parent != null)
                 _spinBtn.transform.parent.gameObject.SetActive(state.LiveOpsEnabled);
             if (_getCoinBtn != null && _getCoinBtn.transform.parent != null)
-                _getCoinBtn.transform.parent.gameObject.SetActive(state.LiveOpsEnabled);
-            if (_bottomNav != null && _bottomNav.AdBanner != null) _bottomNav.AdBanner.SetActive(!state.IsNoAdsActive);
+                _getCoinBtn.transform.parent.gameObject.SetActive(state.LiveOpsEnabled && adsEnabled);
+            if (_noAdsBtn != null && _noAdsBtn.transform.parent != null)
+                _noAdsBtn.transform.parent.gameObject.SetActive(iapEnabled);
+            if (_bottomNav != null && _bottomNav.AdBanner != null)
+                _bottomNav.AdBanner.SetActive(adsEnabled && !state.IsNoAdsActive);
+            UiKit.RefreshBottomNavBadges(_bottomNav, adsEnabled);
         }
 
         private void Update()

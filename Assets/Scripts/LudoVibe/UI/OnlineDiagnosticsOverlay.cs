@@ -32,19 +32,19 @@ namespace LudoVibe
         {
             _online = online;
 
-            // Compact non-intrusive top-left pill button
+            // Compact non-intrusive top-center pill button (avoids Back button & Profile avatar on left and Coin pill on right)
             var toggleImg = UiKit.CreateImage("OnlineDiagToggle", portraitViewport, null, new Color(0.03f, 0.08f, 0.20f, 0.85f), true);
-            UiKit.SetAnchor(toggleImg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -18f), new Vector2(142f, 44f));
+            UiKit.SetAnchor(toggleImg.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(136f, 36f));
             var btn = toggleImg.gameObject.AddComponent<Button>();
             btn.targetGraphic = toggleImg;
             btn.onClick.AddListener(ToggleExpanded);
 
-            _toggleLabel = UiKit.CreateText("Lbl", toggleImg.transform, "NET DBG", 20f, Palette.GoldBright, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.None);
+            _toggleLabel = UiKit.CreateText("Lbl", toggleImg.transform, "NET DBG", 18f, Palette.GoldBright, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.None);
             UiKit.StretchFill(_toggleLabel.rectTransform, 6f, 6f, 2f, 2f);
 
             // Expandable translucent telemetry card
             var panelImg = UiKit.CreateImage("OnlineDiagPanel", portraitViewport, null, new Color(0.02f, 0.05f, 0.14f, 0.92f), true);
-            UiKit.SetAnchor(panelImg.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -68f), new Vector2(560f, 380f));
+            UiKit.SetAnchor(panelImg.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -48f), new Vector2(560f, 380f));
             _panelGo = panelImg.gameObject;
 
             _metricsText = UiKit.CreateText("DiagMetrics", panelImg.transform, "Initializing diagnostics...", 20f, Color.white, TextAlignmentOptions.TopLeft, FontStyles.Normal, TextStroke.None);

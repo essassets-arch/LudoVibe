@@ -1,0 +1,65 @@
+# Ludo Vibe Android R8 / ProGuard Keep Rules
+# Preserves Unity player hooks, native Google Credential Manager bridge, and AndroidX Identity classes.
+
+-keep class com.ludovibe.auth.** { *; }
+-keepclassmembers class com.ludovibe.auth.GoogleSignInBridge {
+    public static void signIn(android.app.Activity, java.lang.String, java.lang.String);
+}
+
+-keep class androidx.credentials.** { *; }
+-keep interface androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.unity3d.player.** { *; }
+
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**
+
+# ===== ESS Multi-Game Push Notifications (from com.ess.multigame-notifications/proguard-ess-notifications.pro) =====
+# ProGuard / R8 keep rules for ESS.MultiGameNotifications
+# Add to custom proguard-user.txt when minifyRelease = true (e.g., FLIPORA or release builds).
+
+# Preserve native Android bridge invoked from Unity C# AndroidJavaClass JNI reflection
+-keep class com.ess.notifications.ESSAndroidNotificationBridge {
+    public static *;
+}
+
+# Preserve FirebaseMessagingService subclass and FID/token lifecycle callbacks
+-keep class com.ess.notifications.ESSFirebaseMessagingService {
+    public *;
+}
+
+# Preserve FirebaseMessaging.register() method when invoked reflectively in FID mode
+-keepclassmembers class com.google.firebase.messaging.FirebaseMessaging {
+    public *** register();
+    public *** getToken();
+}
+
+# Preserve Firebase App Check Play Integrity classes invoked reflectively by ESSAndroidNotificationBridge
+-keep class com.google.firebase.appcheck.FirebaseAppCheck {
+    public static *** getInstance();
+    public *** installAppCheckProviderFactory(com.google.firebase.appcheck.AppCheckProviderFactory);
+    public *** getAppCheckToken(boolean);
+}
+-keep class com.google.firebase.appcheck.AppCheckToken {
+    public *** getToken();
+    public long getExpireTimeMillis();
+}
+-keep class com.google.firebase.appcheck.AppCheckProviderFactory { *; }
+-keep class com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory {
+    public static *** getInstance();
+}
+-keep class com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory {
+    public static *** getInstance();
+}
+
+
+# ===== LUDORA Google Analytics (GA4), AdMob, UMP & Unity Ads Mediation =====
+-keep class com.ludovibe.analytics.** { *; }
+-keep class com.ludovibe.ads.** { *; }
+-keep class com.google.firebase.analytics.** { *; }
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.ump.** { *; }
+-keep class com.google.ads.mediation.unity.** { *; }
+-keep class com.unity3d.ads.** { *; }
+-dontwarn com.google.ads.mediation.unity.**
+-dontwarn com.unity3d.ads.**

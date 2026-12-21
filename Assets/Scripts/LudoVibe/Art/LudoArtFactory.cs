@@ -1350,13 +1350,9 @@ namespace LudoVibe
                 DrawCircle(px, w, h, dcx + rx, dcy + ry, 6.8f, Color.white);
             }
 
-            // 4. Four L-U-D-O White Circles with Thick Colored Rims
-            Color[] ringCols = { Palette.Hex("#C98A00"), Palette.Hex("#B80C1C"), Palette.Hex("#0C62C9"), Palette.Hex("#088C1C") };
-            float[] cxSvg = { 46f, 95f, 145f, 194f };
-            for (int i = 0; i < 4; i++)
-            {
-                DrawCircle(px, w, h, X(cxSvg[i]), Y(74), 52f, Color.white, 10f, ringCols[i]);
-            }
+            // 4. Royal Navy + Golden Beveled LUDORA Banner Crest (clean centerpiece behind 3D golden LUDORA title)
+            DrawRoundBox(px, w, h, w * 0.5f, Y(85), 216f, 58f, 34f, Palette.Hex("#FFE047"), Palette.Hex("#C47B00"), 6f, Palette.Hex("#632600"));
+            DrawRoundBox(px, w, h, w * 0.5f, Y(85), 204f, 47f, 26f, Palette.Hex("#1A59DF"), Palette.Hex("#0B2464"), 3f, Palette.Hex("#FFF094"));
 
             // 5. Three Glossy Pawns on the tilted board (no flat VIBE box — Lobby renders chunky golden VIBE text!)
             DrawPawnMini(px, w, h, X(45), Y(144), Palette.Hex("#17C42D"), Palette.Hex("#3DF553"), Palette.Hex("#055C11"), 1.35f);

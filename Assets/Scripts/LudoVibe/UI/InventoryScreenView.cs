@@ -105,7 +105,8 @@ namespace LudoVibe
 
             UiKit.BindButton(_tokensTabBtn, () => SetTab(false));
             UiKit.BindButton(_diceTabBtn,   () => SetTab(true));
-            UiKit.BindBottomNavBar(_bottomNav, id => _app.GoScreen(id), mId => _app.OpenModal(mId));
+            UiKit.BindBottomNavBar(_bottomNav, id => _app.GoScreen(id), mId => _app.OpenModal(mId),
+                () => { if (_app.IsIapEnabled) _app.OpenModal(ModalId.DiwaliSpecial); else _app.ShowToast("More events coming soon!"); });
         }
 
         public void SetTab(bool showDice)
@@ -121,8 +122,10 @@ namespace LudoVibe
         public void Refresh(GameStateManager state)
         {
             if (state == null || state.Data == null) return;
+            bool adsEnabled = _app == null || _app.IsAdsEnabled;
             if (_topBar != null && _topBar.CoinText != null) _topBar.CoinText.text = state.Data.Coins.ToString("N0");
-            if (_bottomNav != null && _bottomNav.AdBanner != null) _bottomNav.AdBanner.SetActive(!state.IsNoAdsActive);
+            if (_bottomNav != null && _bottomNav.AdBanner != null) _bottomNav.AdBanner.SetActive(adsEnabled && !state.IsNoAdsActive);
+            UiKit.RefreshBottomNavBadges(_bottomNav, adsEnabled);
             RebuildCards(resetScroll: false);
         }
 
@@ -278,6 +281,11 @@ namespace LudoVibe
             else if (owned)
             {
                 var fTxt = UiKit.CreateText("FootTxt", foot.transform, "EQUIP", 25f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
+                UiKit.StretchFill(fTxt.rectTransform, 6, 6, 2, 6);
+            }
+            else if (_app != null && !_app.IsAdsEnabled)
+            {
+                var fTxt = UiKit.CreateText("FootTxt", foot.transform, "COMING SOON", 21f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
                 UiKit.StretchFill(fTxt.rectTransform, 6, 6, 2, 6);
             }
             else

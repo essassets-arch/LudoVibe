@@ -401,10 +401,10 @@ namespace LudoVibe
             {
                 string title = succeeded ? "You're signed in!" : "Sign-in cancelled";
                 string body = succeeded
-                    ? "Return to <strong>Ludo Vibe</strong> — you can close this browser tab now."
-                    : "Return to <strong>Ludo Vibe</strong> to try again or continue as Guest.";
+                    ? "Return to <strong>LUDORA</strong> — you can close this browser tab now."
+                    : "Return to <strong>LUDORA</strong> to try again or continue as Guest.";
                 string html =
-                    $"<!doctype html><html><head><meta charset='utf-8'><title>{title} - Ludo Vibe</title>" +
+                    $"<!doctype html><html><head><meta charset='utf-8'><title>{title} - LUDORA</title>" +
                     "<style>body{font-family:system-ui,sans-serif;background:#091d4a;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}" +
                     ".card{background:#122e6e;border:2px solid #ffe047;border-radius:18px;padding:32px 40px;text-align:center;max-width:420px;box-shadow:0 16px 40px rgba(0,0,0,.4)}" +
                     "h1{color:#ffe047;margin:0 0 12px;font-size:26px}p{color:#d8e9ff;font-size:16px;line-height:1.5;margin:0}</style></head>" +

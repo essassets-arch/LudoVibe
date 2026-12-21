@@ -45,6 +45,10 @@ namespace LudoVibe
         private int _lastWarnSec = -1;
         private readonly List<Vector2> _playerTargetPositions = new List<Vector2>(4);
         private readonly List<float> _playerTargetScales = new List<float>(4);
+        private readonly RectTransform[] _seatDiceDocks = new RectTransform[4];
+        private readonly GameObject[] _seatDiceIdleIcons = new GameObject[4];
+        private int _activeDiceSeatIdx;
+        private bool _fourSeatDiceLayoutReady;
 
         public SnakeLadderEngine Engine => _engine;
         public TurnTimerManager TurnTimer => _turnTimer;
@@ -169,6 +173,8 @@ namespace LudoVibe
                 var juice = _diceWrapImg.GetComponent<UiButtonJuice>();
                 if (juice != null) juice.enabled = false;
             }
+
+            EnsureFourSeatDiceLayout();
 
             _turnTimer.OnTurnExpired -= OnHumanTurnTimedOut;
             _turnTimer.OnTurnExpired += OnHumanTurnTimedOut;
@@ -488,13 +494,21 @@ namespace LudoVibe
             if (!_engine.IsActive) return;
 
             var cur = _engine.CurrentPlayer;
+            int activeIdx = (_engine.Players.Count > 0) ? (_engine.TurnIndex % _engine.Players.Count) : 0;
             for (int i = 0; i < 4; i++)
             {
-                bool activeTurn = i == _engine.TurnIndex;
+                bool inMatch = i < _engine.Players.Count;
+                bool activeTurn = inMatch && i == activeIdx;
                 _seatRings[i].gameObject.SetActive(activeTurn);
                 if (instant)
                     _seatAvatars[i].rectTransform.localScale = activeTurn ? Vector3.one * 1.1f : Vector3.one;
+                if (_seatDiceDocks[i] != null)
+                    _seatDiceDocks[i].gameObject.SetActive(inMatch);
+                if (_seatDiceIdleIcons[i] != null)
+                    _seatDiceIdleIcons[i].SetActive(inMatch && !activeTurn);
             }
+
+            PositionDiceForSeat(activeIdx);
 
             if (!_diceTumbling)
                 _diceFaceImg.sprite = LudoArtFactory.GetDiceSprite(_app.State.Data.EquippedDice, _engine.DiceValue);
@@ -571,6 +585,7 @@ namespace LudoVibe
 
             int actorIdx = _engine.TurnIndex % _engine.Players.Count;
             var actor = _engine.Players[actorIdx];
+            PositionDiceForSeat(actorIdx);
 
             // Execute roll, exact-100 check, and single ladder/snake warp atomically BEFORE animation runs
             var turnRes = _engine.ExecuteRollAndResolve(cmd.ForcedDiceValue);
@@ -841,6 +856,121 @@ namespace LudoVibe
                 _playerTokens[i].anchoredPosition = Vector2.Lerp(_playerTokens[i].anchoredPosition, _playerTargetPositions[i], tokDamp);
                 if (i < _playerTargetScales.Count)
                     _playerTokens[i].localScale = Vector3.Lerp(_playerTokens[i].localScale, Vector3.one * _playerTargetScales[i], tokDamp);
+            }
+
+            SyncDiceDockPosition();
+        }
+
+        private void LateUpdate()
+        {
+            SyncDiceDockPosition();
+        }
+
+        public RectTransform GetSeatDiceDock(int seatIndex) =>
+            (seatIndex >= 0 && seatIndex < _seatDiceDocks.Length) ? _seatDiceDocks[seatIndex] : null;
+
+        public int ActiveDiceSeatIndex => _activeDiceSeatIdx;
+
+        private void EnsureFourSeatDiceLayout()
+        {
+            if (_fourSeatDiceLayoutReady) return;
+            _fourSeatDiceLayoutReady = true;
+
+            var boardOuter = transform.Find("SnakeBoardFrame") as RectTransform;
+            var topRow = transform.Find("TopAvatarsRow") as RectTransform;
+            var botRow = transform.Find("BottomAvatarsRow") as RectTransform;
+            var quickBar = transform.Find("QuickSkinBar") as RectTransform;
+            var statusPillRt = topRow != null ? topRow.Find("StatusPill") as RectTransform : transform.Find("StatusPill") as RectTransform;
+
+            if (boardOuter != null)
+                UiKit.SetAnchor(boardOuter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(1012f, 1012f));
+
+            if (topRow != null)
+                UiKit.SetAnchor(topRow, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 618f), new Vector2(1024f, 164f));
+
+            if (statusPillRt != null)
+            {
+                statusPillRt.SetParent(transform, false);
+                UiKit.SetAnchor(statusPillRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 764f), new Vector2(580f, 66f));
+            }
+
+            if (botRow != null)
+            {
+                UiKit.SetAnchor(botRow, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -594f), new Vector2(1024f, 164f));
+                botRow.SetAsLastSibling();
+            }
+
+            if (quickBar != null)
+            {
+                UiKit.SetAnchor(quickBar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 48f), new Vector2(468f, 106f));
+                quickBar.SetAsLastSibling();
+            }
+
+            // Seat 0 = Bottom-Left, Seat 1 = Top-Left, Seat 2 = Top-Right, Seat 3 = Bottom-Right
+            if (botRow != null)
+            {
+                CreateSeatDiceDock(botRow, 0, isLeftSide: true);
+                CreateSeatDiceDock(botRow, 3, isLeftSide: false);
+            }
+            if (topRow != null)
+            {
+                CreateSeatDiceDock(topRow, 1, isLeftSide: true);
+                CreateSeatDiceDock(topRow, 2, isLeftSide: false);
+            }
+
+            if (_diceRect != null)
+            {
+                _diceRect.sizeDelta = new Vector2(142f, 142f);
+                _diceRect.SetAsLastSibling();
+            }
+            PositionDiceForSeat(_activeDiceSeatIdx);
+        }
+
+        private void CreateSeatDiceDock(RectTransform row, int seatIdx, bool isLeftSide)
+        {
+            string dockName = $"SnakeDiceDock_{seatIdx}";
+            var existing = row.Find(dockName) as RectTransform;
+            RectTransform dockRt;
+            if (existing != null)
+            {
+                dockRt = existing;
+            }
+            else
+            {
+                var panel = UiKit.CreatePanel(dockName, row, "dice_slot", false);
+                panel.color = new Color(1f, 1f, 1f, 0.62f);
+                dockRt = panel.rectTransform;
+                var idleDie = UiKit.CreateImage("IdleDieIcon", dockRt, LudoArtFactory.GetDiceSprite("white", 6), new Color(1f, 1f, 1f, 0.24f), false);
+                UiKit.StretchFill(idleDie.rectTransform, 18f, 18f, 18f, 18f);
+            }
+
+            Vector2 anchor = new Vector2(isLeftSide ? 0f : 1f, 0.5f);
+            float offsetX = isLeftSide ? 246f : -246f;
+            UiKit.SetAnchor(dockRt, anchor, anchor, new Vector2(0.5f, 0.5f), new Vector2(offsetX, 0f), new Vector2(142f, 142f));
+            _seatDiceDocks[seatIdx] = dockRt;
+            var iconTf = dockRt.Find("IdleDieIcon");
+            if (iconTf != null)
+                _seatDiceIdleIcons[seatIdx] = iconTf.gameObject;
+        }
+
+        private void PositionDiceForSeat(int seatIdx)
+        {
+            _activeDiceSeatIdx = Mathf.Clamp(seatIdx, 0, 3);
+            for (int i = 0; i < 4; i++)
+            {
+                if (_seatDiceIdleIcons[i] != null)
+                    _seatDiceIdleIcons[i].SetActive(i != _activeDiceSeatIdx && _seatDiceDocks[i] != null && _seatDiceDocks[i].gameObject.activeSelf);
+            }
+            SyncDiceDockPosition();
+        }
+
+        private void SyncDiceDockPosition()
+        {
+            if (_diceRect == null) return;
+            var dockRt = GetSeatDiceDock(_activeDiceSeatIdx);
+            if (dockRt != null)
+            {
+                _diceRect.position = dockRt.position;
             }
         }
     }

@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "prefabPath": "C:\\Users\\SYSTEM3\\.gradle\\caches\\modules-2\\files-2.1\\com.google.prefab\\cli\\2.1.0\\aa32fec809c44fa531f01dcfb739b5b3304d3050\\cli-2.1.0-all.jar",
+  "packages": [
+    "C:\\Users\\SYSTEM3\\.gradle\\caches\\9.3.1\\transforms\\811df9f58f2382b97d4d27c16ba1190e\\workspace\\transformed\\jetified-games-activity-4.4.0\\prefab",
+    "C:\\Users\\SYSTEM3\\.gradle\\caches\\9.3.1\\transforms\\05fee105ec72653f63fce9a0ec32e47e\\workspace\\transformed\\jetified-games-frame-pacing-2.1.2\\prefab"
+  ]
+}

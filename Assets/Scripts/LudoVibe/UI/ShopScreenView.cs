@@ -91,7 +91,8 @@ namespace LudoVibe
             UiKit.BindButton(_offerDiwaliBtn, () => _app.OpenModal(ModalId.DiwaliSpecial));
             UiKit.BindButton(_offerChestBtn,  () => _app.OpenModal(ModalId.CoinOffer));
 
-            UiKit.BindBottomNavBar(_bottomNav, id => _app.GoScreen(id), mId => _app.OpenModal(mId));
+            UiKit.BindBottomNavBar(_bottomNav, id => _app.GoScreen(id), mId => _app.OpenModal(mId),
+                () => { if (_app.IsIapEnabled) _app.OpenModal(ModalId.DiwaliSpecial); else _app.ShowToast("More events coming soon!"); });
         }
 
         private void AddSectionHeader(RectTransform parent, string title, string subtitle)
@@ -307,13 +308,92 @@ namespace LudoVibe
             _offerChestBtn  = UiKit.CreateGlossyButton("OfferChest",  row, "50,000 Coins\n<size=24><color=#E5CCFF>Save 54% Chest!</color></size>",  "chest_card", 38f, null, Palette.TextGold);
         }
 
+        private GameObject _freePlayCard;
+
         public void Refresh(GameStateManager state)
         {
             if (state == null || state.Data == null) return;
+            bool adsEnabled = _app == null || _app.IsAdsEnabled;
+            bool iapEnabled = _app == null || _app.IsIapEnabled;
+
             if (_topBar != null && _topBar.CoinText != null) _topBar.CoinText.text = state.Data.Coins.ToString("N0");
             if (_watchNoAdsBtnText != null) _watchNoAdsBtnText.text = $"Watch ({state.Data.NoAdsAdProgress}/5)";
-            if (_offerDiwaliBtn != null) _offerDiwaliBtn.gameObject.SetActive(state.LiveOpsEnabled);
-            if (_bottomNav != null && _bottomNav.AdBanner != null) _bottomNav.AdBanner.SetActive(!state.IsNoAdsActive);
+            if (_offerDiwaliBtn != null) _offerDiwaliBtn.gameObject.SetActive(state.LiveOpsEnabled && iapEnabled);
+            if (_offerChestBtn != null) _offerChestBtn.gameObject.SetActive(iapEnabled);
+            if (_bottomNav != null && _bottomNav.AdBanner != null) _bottomNav.AdBanner.SetActive(adsEnabled && !state.IsNoAdsActive);
+            UiKit.RefreshBottomNavBadges(_bottomNav, adsEnabled);
+
+            Transform content = transform.Find("ShopScroll/Viewport/Content");
+            if (content != null)
+            {
+                SetChildActive(content, "StarterPackBanner", iapEnabled);
+                SetChildActive(content, "Hdr_REMOVE ADS", adsEnabled || iapEnabled);
+                SetChildActive(content, "RemoveAdsRow", adsEnabled || iapEnabled);
+                if (_sun16hBtn != null) _sun16hBtn.gameObject.SetActive(adsEnabled);
+                if (_sun5dBtn != null) _sun5dBtn.gameObject.SetActive(iapEnabled);
+                if (_sun15dBtn != null) _sun15dBtn.gameObject.SetActive(iapEnabled);
+
+                SetChildActive(content, "Hdr_FREE COINS", adsEnabled);
+                SetChildActive(content, "FreeCoinsRow", adsEnabled);
+
+                SetChildActive(content, "Hdr_COIN PACKS", iapEnabled);
+                SetChildActive(content, "CoinPacksRow", iapEnabled);
+
+                bool anySpecial = iapEnabled;
+                SetChildActive(content, "Hdr_SPECIAL OFFERS", anySpecial);
+                SetChildActive(content, "SpecialOffersRow", anySpecial);
+
+                bool freeOnlyMode = !adsEnabled && !iapEnabled;
+                if (freeOnlyMode)
+                    EnsureFreePlayNoticeCard(content as RectTransform, state.LiveOpsEnabled);
+                if (_freePlayCard != null)
+                    _freePlayCard.SetActive(freeOnlyMode);
+            }
+        }
+
+        private static void SetChildActive(Transform parent, string childName, bool active)
+        {
+            var child = parent.Find(childName);
+            if (child != null) child.gameObject.SetActive(active);
+        }
+
+        private void EnsureFreePlayNoticeCard(RectTransform content, bool liveOpsEnabled)
+        {
+            if (content == null) return;
+            if (_freePlayCard == null)
+            {
+                var panel = UiKit.CreatePanel("FreePlayNoticeCard", content, "navy", false);
+                panel.rectTransform.sizeDelta = new Vector2(0f, 540f);
+                _freePlayCard = panel.gameObject;
+
+                var icon = UiKit.CreateImage("CoinHero", panel.transform, LudoArtFactory.GetCoinStackSprite(), Color.white);
+                UiKit.SetAnchor(icon.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(144f, 144f));
+                icon.preserveAspect = true;
+
+                var title = UiKit.CreateText("Title", panel.transform, "FREE PLAY EDITION", 44f, Palette.TextGold, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Medium);
+                UiKit.SetAnchor(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(-48f, 58f));
+
+                var desc = UiKit.CreateText("Desc", panel.transform,
+                    "Enjoy LUDORA completely free — no forced ads and no paid packs. Win matches, spin the Daily Wheel, and claim Daily Rewards to grow your coin stash!",
+                    27f, Palette.TextSoftBlue, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.None);
+                desc.textWrappingMode = TextWrappingModes.Normal;
+                UiKit.SetAnchor(desc.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -260f), new Vector2(-84f, 146f));
+
+                var btnRow = UiKit.CreateRect("FreePlayActions", panel.transform);
+                UiKit.SetAnchor(btnRow, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(780f, 102f));
+                var hlg = btnRow.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+                hlg.spacing = 22f;
+                hlg.childControlWidth = true;
+                hlg.childControlHeight = true;
+                hlg.childForceExpandWidth = true;
+                hlg.childForceExpandHeight = true;
+
+                UiKit.CreateGlossyButton("DailyRewardsBtn", btnRow, "DAILY REWARDS", "gold", 30f, () => _app?.OpenModal(ModalId.DailyRewards));
+                UiKit.CreateGlossyButton("BackToLobbyBtn", btnRow, "PLAY A MATCH", "green", 30f, () => _app?.GoScreen(ScreenId.Lobby));
+            }
+
+            var dailyBtn = _freePlayCard.transform.Find("FreePlayActions/DailyRewardsBtn");
+            if (dailyBtn != null) dailyBtn.gameObject.SetActive(liveOpsEnabled);
         }
     }
 }

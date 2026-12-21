@@ -163,6 +163,9 @@ namespace LudoVibe.Editor
                         }
                     }
 
+                    if (ApplyAndroidAstcOverride(ti, entry.Key))
+                        dirty = true;
+
                     if (dirty)
                     {
                         ti.SaveAndReimport();
@@ -180,6 +183,145 @@ namespace LudoVibe.Editor
             LudoArtFactory.ResetCache();
 
             Debug.Log($"[LudoVibe] Baked {entries.Count} art assets to {OutputDir} ({written} PNGs written, {preserved} custom 3D icons preserved, {configured} importers configured).");
+        }
+
+        public static void BakeHeroLogoOnly()
+        {
+            Directory.CreateDirectory(OutputDir);
+            byte[] pngBytes = null;
+            try
+            {
+                LudoArtFactory.BypassBakedResources = true;
+                LudoArtFactory.ResetCache();
+                LudoArtFactory.OnTextureGenerated = (key, tex, border, isRepeat) =>
+                {
+                    if (key == "hero_logo_v2" && tex != null)
+                        pngBytes = tex.EncodeToPNG();
+                };
+                LudoArtFactory.GetHeroLogoSprite();
+            }
+            finally
+            {
+                LudoArtFactory.OnTextureGenerated = null;
+                LudoArtFactory.BypassBakedResources = false;
+                LudoArtFactory.ResetCache();
+            }
+
+            if (pngBytes == null || pngBytes.Length == 0)
+                throw new InvalidOperationException("Failed to generate hero_logo_v2 PNG bytes.");
+
+            string assetPath = $"{OutputDir}/hero_logo_v2.png";
+            File.WriteAllBytes(assetPath, pngBytes);
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+
+            var ti = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (ti != null)
+            {
+                ti.textureType = TextureImporterType.Sprite;
+                ti.spriteImportMode = SpriteImportMode.Single;
+                ti.spritePixelsPerUnit = 100f;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.filterMode = FilterMode.Bilinear;
+                ti.mipmapEnabled = false;
+                ti.alphaIsTransparency = true;
+                ti.npotScale = TextureImporterNPOTScale.None;
+                ti.textureCompression = TextureImporterCompression.Uncompressed;
+                ApplyAndroidAstcOverride(ti, "hero_logo_v2");
+                ti.SaveAndReimport();
+            }
+            LudoArtFactory.ResetCache();
+            Debug.Log($"[LudoVibe] Re-baked LUDORA hero logo sprite at {assetPath} ({pngBytes.Length} bytes).");
+        }
+
+        [MenuItem("Ludo Vibe/Release/Apply Android ASTC Overrides to All Baked Art")]
+        public static string ApplyAndroidAstcOverridesToExistingArt()
+        {
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { OutputDir });
+            int updated = 0;
+            int total = 0;
+            int astc4x4 = 0;
+            int astc6x6 = 0;
+
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < guids.Length; i++)
+                {
+                    string assetPath = AssetDatabase.GUIDToAssetPath(guids[i]);
+                    if (string.IsNullOrEmpty(assetPath) || !assetPath.StartsWith(OutputDir, StringComparison.Ordinal))
+                        continue;
+
+                    var ti = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                    if (ti == null) continue;
+                    total++;
+
+                    string key = Path.GetFileNameWithoutExtension(assetPath);
+                    var desired = GetDesiredAndroidAstcFormat(ti, key);
+                    if (desired == TextureImporterFormat.ASTC_4x4) astc4x4++;
+                    else astc6x6++;
+
+                    if (ApplyAndroidAstcOverride(ti, key))
+                    {
+                        ti.SaveAndReimport();
+                        updated++;
+                    }
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+
+            AssetDatabase.SaveAssets();
+            string summary = $"Processed {total} textures in {OutputDir}: updated={updated}, ASTC_4x4={astc4x4}, ASTC_6x6={astc6x6}.";
+            Debug.Log($"[LudoVibe.ArtOptimizer] {summary}");
+            return summary;
+        }
+
+        private static TextureImporterFormat GetDesiredAndroidAstcFormat(TextureImporter ti, string key)
+        {
+            if (ti != null)
+            {
+                ti.GetSourceTextureWidthAndHeight(out int w, out int h);
+                if (w > 0 && h > 0 && Mathf.Max(w, h) <= 256)
+                    return TextureImporterFormat.ASTC_4x4;
+            }
+            if (!string.IsNullOrEmpty(key) &&
+                (key.StartsWith("tok_", StringComparison.Ordinal) ||
+                 key.StartsWith("dice_", StringComparison.Ordinal) ||
+                 key.StartsWith("icon_", StringComparison.Ordinal) ||
+                 key.StartsWith("emoji_", StringComparison.Ordinal) ||
+                 key.StartsWith("nav_", StringComparison.Ordinal)))
+            {
+                return TextureImporterFormat.ASTC_4x4;
+            }
+            return TextureImporterFormat.ASTC_6x6;
+        }
+
+        private static bool ApplyAndroidAstcOverride(TextureImporter ti, string key)
+        {
+            if (ti == null) return false;
+            TextureImporterFormat desiredFormat = GetDesiredAndroidAstcFormat(ti, key);
+            var existing = ti.GetPlatformTextureSettings("Android");
+            if (existing.overridden &&
+                existing.format == desiredFormat &&
+                existing.maxTextureSize == 2048 &&
+                existing.compressionQuality == 50)
+            {
+                return false;
+            }
+
+            var androidSettings = new TextureImporterPlatformSettings
+            {
+                name = "Android",
+                overridden = true,
+                maxTextureSize = 2048,
+                format = desiredFormat,
+                compressionQuality = 50,
+                textureCompression = TextureImporterCompression.Compressed
+            };
+            ti.SetPlatformTextureSettings(androidSettings);
+            return true;
         }
 
         private static void GenerateAllUsedArt()

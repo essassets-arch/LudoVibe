@@ -154,6 +154,15 @@ namespace LudoVibe
             UiKit.SetAnchor(logo.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -92f), new Vector2(360f, 276f));
             logo.preserveAspect = true;
 
+            float authBrandY = (0.5f - 85f / 185f) * 276f;
+            var brandDepth = UiKit.CreateText("AuthBrandDepth", logo.transform, "LUDORA", 66f, Palette.Hex("#632600"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Warm);
+            brandDepth.overflowMode = TextOverflowModes.Overflow;
+            UiKit.SetAnchor(brandDepth.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, authBrandY - 5f), new Vector2(340f, 98f));
+
+            var brandMain = UiKit.CreateText("AuthBrandMain", logo.transform, "LUDORA", 66f, Palette.Hex("#FFE43B"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Warm);
+            brandMain.overflowMode = TextOverflowModes.Overflow;
+            UiKit.SetAnchor(brandMain.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, authBrandY), new Vector2(340f, 98f));
+
             var headline = UiKit.CreateText("Headline", card.transform,
                 "Save your coins, unlocked skins, and wins across every device.",
                 31f, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
@@ -210,7 +219,7 @@ namespace LudoVibe
             UiKit.SetAnchor(ribbon, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(700f, 122f));
 
             var body = UiKit.CreateText("ConflictMsg", card.transform,
-                "This Google account already has a saved Ludo Vibe profile.\n\nSwitch to load your saved Google progress?",
+                "This Google account already has a saved LUDORA profile.\n\nSwitch to load your saved Google progress?",
                 31f, Palette.TextLight, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
             UiKit.SetAnchor(body.rectTransform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 42f), new Vector2(-72f, 240f));
 
@@ -376,7 +385,11 @@ namespace LudoVibe
                 _app.State.SetProfile(res.SuggestedDisplayName, _app.State.Data.AvatarIndex);
             }
             if (!LudoVibeApp.SuppressLiveServicesForTests)
+            {
+                await _app.RefreshAppConfigAndForceUpdateAsync();
+                if (_app.IsForceUpdateRequired) return;
                 await _app.State.PullAndMergeCloudSaveAsync();
+            }
             _app.ShowToast(res.UserMessage);
             _app.RefreshAllViews();
         }
