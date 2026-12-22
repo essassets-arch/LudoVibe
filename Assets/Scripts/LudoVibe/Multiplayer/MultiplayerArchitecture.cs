@@ -113,11 +113,14 @@ namespace LudoVibe
             bool allowAiFill = false,
             Dictionary<string, string> tokenSkinsByPlayer = null)
         {
-            if (participants == null || participants.Count < 2 || participants.Count > 4)
-                throw new InvalidOperationException("Authoritative Ludo requires 2 to 4 human participants.");
+            int minHumans = allowAiFill ? 1 : 2;
+            if (participants == null || participants.Count < minHumans || participants.Count > 4)
+                throw new InvalidOperationException($"Authoritative Ludo requires {minHumans} to 4 human participants.");
 
             if (!allowAiFill)
                 cfg.PlayerCount = participants.Count;
+            else
+                cfg.PlayerCount = Mathf.Clamp(Math.Max(cfg.PlayerCount, Math.Max(2, participants.Count)), 2, 4);
             cfg.Mode = GameMode.LocalMultiplayer;
             cfg.IsPractice = true; // Friendly online matches have zero entry fee & zero payout
 
@@ -158,12 +161,22 @@ namespace LudoVibe
                     p.IsHuman = true;
                     p.IsLocalOwner = false; // Reconstructed per-client from local PlayerId
                 }
+                else
+                {
+                    p.Name = $"AI BOT ({p.Color})";
+                    p.AvatarIndex = (i + 1) % 4;
+                    p.TokenSkinId = "pin";
+                    p.IsBot = true;
+                    p.IsHuman = false;
+                    p.IsLocalOwner = false;
+                }
 
                 var binding = new MatchSeatBinding
                 {
                     PlayerId = pid,
                     Color = p.Color,
-                    IsConnected = true
+                    IsConnected = true,
+                    ReplacedByBot = !hasHuman
                 };
                 _seatsByPlayer[pid] = binding;
                 _seatsByColor[p.Color] = binding;

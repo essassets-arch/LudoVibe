@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
 
 namespace LudoVibe
@@ -49,14 +51,58 @@ namespace LudoVibe
         private static Material _strokeSmMat;
         private static Material _strokeMdMat;
         private static Material _warmStrokeMat;
+        private static bool _fallbacksInstalled;
+        private static readonly List<TMP_FontAsset> _runtimeFallbackAssets = new List<TMP_FontAsset>();
+        private static readonly List<Font> _runtimeOsFonts = new List<Font>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetFontCache()
         {
+            CleanupRuntimeFontFallbacks();
             _displayFont = null;
             _strokeSmMat = null;
             _strokeMdMat = null;
             _warmStrokeMat = null;
+            _fallbacksInstalled = false;
+        }
+
+        private static void CleanupRuntimeFontFallbacks()
+        {
+            if (_displayFont != null && _displayFont.fallbackFontAssetTable != null && _runtimeFallbackAssets.Count > 0)
+            {
+                for (int i = 0; i < _runtimeFallbackAssets.Count; i++)
+                    _displayFont.fallbackFontAssetTable.Remove(_runtimeFallbackAssets[i]);
+            }
+            for (int i = 0; i < _runtimeFallbackAssets.Count; i++)
+            {
+                if (_runtimeFallbackAssets[i] != null) SafeDestroy(_runtimeFallbackAssets[i]);
+            }
+            _runtimeFallbackAssets.Clear();
+            for (int i = 0; i < _runtimeOsFonts.Count; i++)
+            {
+                if (_runtimeOsFonts[i] != null) SafeDestroy(_runtimeOsFonts[i]);
+            }
+            _runtimeOsFonts.Clear();
+            _fallbacksInstalled = false;
+        }
+
+#if UNITY_EDITOR
+        private static bool _editorPlayModeHooked;
+        private static void EnsureEditorPlayModeCleanupHook()
+        {
+            if (_editorPlayModeHooked) return;
+            _editorPlayModeHooked = true;
+            UnityEditor.EditorApplication.playModeStateChanged += state =>
+            {
+                if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode)
+                    CleanupRuntimeFontFallbacks();
+            };
+        }
+#endif
+
+        public static void EnsureMultiScriptFallbacksLoaded()
+        {
+            EnsureFontsLoaded();
         }
 
         private static void EnsureFontsLoaded()
@@ -69,6 +115,116 @@ namespace LudoVibe
                 _strokeMdMat = Resources.Load<Material>("Fonts/LudoDisplay_StrokeMD");
             if (_warmStrokeMat == null)
                 _warmStrokeMat = Resources.Load<Material>("Fonts/LudoDisplay_WarmStroke");
+
+            if (!_fallbacksInstalled && _displayFont != null && Application.isPlaying)
+            {
+                _fallbacksInstalled = true;
+#if UNITY_EDITOR
+                EnsureEditorPlayModeCleanupHook();
+#endif
+                InstallRuntimeMultiScriptFallbacks();
+            }
+        }
+
+        private static void InstallRuntimeMultiScriptFallbacks()
+        {
+            try
+            {
+                string[] osPaths = Font.GetPathsToOSFonts();
+                if (osPaths == null || osPaths.Length == 0) return;
+
+                var byFileName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < osPaths.Length; i++)
+                {
+                    string p = osPaths[i];
+                    if (string.IsNullOrEmpty(p)) continue;
+                    string fn = System.IO.Path.GetFileName(p);
+                    if (!string.IsNullOrEmpty(fn) && !byFileName.ContainsKey(fn))
+                        byFileName[fn] = p;
+                }
+
+                string FindFontPath(string[] exactNames, string substringFallback)
+                {
+                    for (int c = 0; c < exactNames.Length; c++)
+                    {
+                        if (byFileName.TryGetValue(exactNames[c], out var fullPath))
+                            return fullPath;
+                    }
+                    if (!string.IsNullOrEmpty(substringFallback))
+                    {
+                        string regularMatch = null;
+                        for (int i = 0; i < osPaths.Length; i++)
+                        {
+                            string p = osPaths[i];
+                            if (string.IsNullOrEmpty(p)) continue;
+                            string fn = System.IO.Path.GetFileName(p);
+                            if (fn.IndexOf(substringFallback, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            if (fn.IndexOf("bold", StringComparison.OrdinalIgnoreCase) >= 0) return p;
+                            regularMatch ??= p;
+                        }
+                        return regularMatch;
+                    }
+                    return null;
+                }
+
+                // Cross-platform OS TTF/TTC file candidates per script family (Windows, Android /system/fonts, iOS).
+                // TMP FreeType requires a real font file path (Font.GetPathsToOSFonts) rather than CreateDynamicFontFromOSFont.
+                // Note: Tahoma/NotoNaskhArabic MUST precede SegoeUI so Arabic/Urdu Reh (U+FEAD/FEAE) avoids SegoeUI GPOS drift.
+                (string[] files, string sub, int preferredFace)[] scriptGroups =
+                {
+                    // Arabic & Urdu (also covers Latin Extended, Cyrillic, Turkish, Vietnamese cleanly on Windows)
+                    (new[] { "tahomabd.ttf", "tahoma.ttf", "NotoNaskhArabicUI-Bold.ttf", "NotoNaskhArabic-Bold.ttf", "NotoNaskhArabicUI-Regular.ttf", "NotoNaskhArabic-Regular.ttf", "NotoSansArabic-Bold.ttf", "NotoSansArabic-Regular.ttf", "GeezaPro.ttc" }, "arabic", 0),
+                    // Latin Extended, Vietnamese, Turkish, Cyrillic, Greek (Android Roboto / iOS Helvetica / Windows Arial)
+                    (new[] { "arialbd.ttf", "arial.ttf", "Roboto-Bold.ttf", "Roboto-Regular.ttf", "segoeuib.ttf", "segoeui.ttf", "NotoSans-Bold.ttf", "NotoSans-Regular.ttf", "HelveticaNeue.ttc" }, "roboto", 0),
+                    // Indic — Windows all-in-one Nirmala Bold (face 1), Android Devanagari, iOS Kohinoor Devanagari
+                    (new[] { "NirmalaB.ttf", "Nirmala.ttc", "Nirmala.ttf", "NotoSansDevanagariUI-Bold.ttf", "NotoSansDevanagari-Bold.ttf", "NotoSansDevanagariUI-Regular.ttf", "NotoSansDevanagari-Regular.ttf", "KohinoorDevanagari.ttc" }, "devanagari", 1),
+                    // Indic — Android/iOS Gujarati (deduplicated automatically on Windows via Nirmala.ttc)
+                    (new[] { "Nirmala.ttc", "NotoSansGujaratiUI-Bold.ttf", "NotoSansGujarati-Bold.ttf", "NotoSansGujaratiUI-Regular.ttf", "NotoSansGujarati-Regular.ttf", "KohinoorGujarati.ttc" }, "gujarati", 1),
+                    // Indic — Android/iOS Bengali
+                    (new[] { "Nirmala.ttc", "NotoSansBengaliUI-Bold.ttf", "NotoSansBengali-Bold.ttf", "NotoSansBengaliUI-Regular.ttf", "NotoSansBengali-Regular.ttf", "KohinoorBangla.ttc" }, "bengali", 1),
+                    // Indic — Android/iOS Tamil
+                    (new[] { "Nirmala.ttc", "NotoSansTamilUI-Bold.ttf", "NotoSansTamil-Bold.ttf", "NotoSansTamilUI-Regular.ttf", "NotoSansTamil-Regular.ttf", "TamilSangamMN.ttc" }, "tamil", 1),
+                    // Indic — Android/iOS Telugu
+                    (new[] { "Nirmala.ttc", "NotoSansTeluguUI-Bold.ttf", "NotoSansTelugu-Bold.ttf", "NotoSansTeluguUI-Regular.ttf", "NotoSansTelugu-Regular.ttf", "KohinoorTelugu.ttc" }, "telugu", 1),
+                    // Thai
+                    (new[] { "LeelaUIb.ttf", "LEELAWDB.TTF", "LeelawUI.ttf", "LEELAWAD.TTF", "NotoSansThaiUI-Bold.ttf", "NotoSansThai-Bold.ttf", "NotoSansThaiUI-Regular.ttf", "NotoSansThai-Regular.ttf", "Thonburi.ttc" }, "thai", 0),
+                    // Japanese
+                    (new[] { "YuGothB.ttc", "YuGothM.ttc", "meiryob.ttc", "NotoSansCJK-Bold.ttc", "NotoSansCJK-Regular.ttc", "Hiragino Sans GB.ttc" }, "cjk", 0),
+                    // Korean
+                    (new[] { "malgunbd.ttf", "malgun.ttf", "NotoSansCJK-Bold.ttc", "NotoSansCJK-Regular.ttc", "AppleSDGothicNeo.ttc" }, "malgun", 0),
+                    // Simplified Chinese & universal fallback
+                    (new[] { "msyhbd.ttc", "msyh.ttc", "NotoSansCJK-Bold.ttc", "NotoSansCJK-Regular.ttc", "PingFang.ttc", "DroidSansFallback.ttf" }, "droidsansfallback", 0)
+                };
+
+                var addedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                _displayFont.fallbackFontAssetTable ??= new List<TMP_FontAsset>();
+
+                for (int g = 0; g < scriptGroups.Length; g++)
+                {
+                    string pickedPath = FindFontPath(scriptGroups[g].files, scriptGroups[g].sub);
+                    if (string.IsNullOrEmpty(pickedPath) || !addedPaths.Add(pickedPath)) continue;
+
+                    int face = scriptGroups[g].preferredFace;
+                    var fallbackAsset = TMP_FontAsset.CreateFontAsset(pickedPath, face, 56, 6, GlyphRenderMode.SDFAA, 1024, 1024);
+                    if (fallbackAsset == null && face != 0)
+                        fallbackAsset = TMP_FontAsset.CreateFontAsset(pickedPath, 0, 56, 6, GlyphRenderMode.SDFAA, 1024, 1024);
+                    if (fallbackAsset == null) continue;
+
+                    fallbackAsset.name = $"RuntimeFallback_{System.IO.Path.GetFileNameWithoutExtension(pickedPath)}";
+                    fallbackAsset.atlasPopulationMode = AtlasPopulationMode.Dynamic;
+                    fallbackAsset.isMultiAtlasTexturesEnabled = true;
+                    fallbackAsset.hideFlags = HideFlags.DontSave;
+                    if (fallbackAsset.material != null) fallbackAsset.material.hideFlags = HideFlags.DontSave;
+                    if (fallbackAsset.atlasTexture != null) fallbackAsset.atlasTexture.hideFlags = HideFlags.DontSave;
+
+                    _runtimeFallbackAssets.Add(fallbackAsset);
+                    _displayFont.fallbackFontAssetTable.Add(fallbackAsset);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[LudoVibe] Multi-script font fallback setup skipped: {e.Message}");
+            }
         }
 
         public static RectTransform CreateRect(string name, Transform parent)
@@ -399,6 +555,7 @@ namespace LudoVibe
         public static void BindTopBar(TopBarRefs refs, Action onBack, Action onProfileClick, Action onCoinClick, Action onSettingsClick)
         {
             if (refs == null) return;
+            ApplyRedesignedTopBar(refs, onBack != null);
             BindButton(refs.BackButton, onBack);
             BindButton(refs.ProfileButton, onProfileClick);
             BindButton(refs.CoinButton, onCoinClick);
@@ -410,6 +567,51 @@ namespace LudoVibe
                 if (plusBox != null) plusBox.gameObject.SetActive(clickable);
             }
             BindButton(refs.SettingsButton, onSettingsClick);
+        }
+
+        private static void ApplyRedesignedTopBar(TopBarRefs refs, bool hasBackButton)
+        {
+            if (refs == null) return;
+            Sprite capSpr = LudoArtFactory.GetButtonSprite("top_capsule");
+
+            if (refs.ProfileButton != null)
+            {
+                var pImg = refs.ProfileButton.GetComponent<UnityEngine.UI.Image>();
+                if (pImg != null) { pImg.sprite = capSpr; pImg.type = UnityEngine.UI.Image.Type.Sliced; }
+
+                // Give the left avatar frame a sleek circular royal badge + tiny golden crown on top
+                var avBox = refs.ProfileButton.transform.Find("AvatarBox")?.GetComponent<UnityEngine.UI.Image>();
+                if (avBox != null)
+                {
+                    avBox.sprite = LudoArtFactory.GetCircleSprite();
+                    avBox.type = UnityEngine.UI.Image.Type.Simple;
+                    avBox.color = Palette.Hex("#1A78FF");
+                    SetAnchor(avBox.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(4f, 0f), new Vector2(78f, 78f));
+
+                    if (avBox.transform.Find("MiniCrown") == null)
+                    {
+                        var cr = CreateImage("MiniCrown", avBox.transform, LudoArtFactory.GetCrownSprite(), Color.white, false);
+                        SetAnchor(cr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.42f), new Vector2(0f, 4f), new Vector2(36f, 28f));
+                        cr.preserveAspect = true;
+                    }
+                }
+            }
+
+            if (refs.CoinButton != null)
+            {
+                var cImg = refs.CoinButton.GetComponent<UnityEngine.UI.Image>();
+                if (cImg != null) { cImg.sprite = capSpr; cImg.type = UnityEngine.UI.Image.Type.Sliced; }
+            }
+
+            if (!hasBackButton && refs.SettingsButton != null)
+            {
+                var sImg = refs.SettingsButton.GetComponent<UnityEngine.UI.Image>();
+                if (sImg != null)
+                {
+                    sImg.sprite = LudoArtFactory.GetButtonSprite("meta_tile");
+                    sImg.type = UnityEngine.UI.Image.Type.Sliced;
+                }
+            }
         }
 
         public static BottomNavRefs CreateBottomNavBar(Transform parent, ScreenId activeScreen)
@@ -428,11 +630,11 @@ namespace LudoVibe
             StretchFill(adTxt.rectTransform);
             refs.AdBanner = adBg.gameObject;
 
-            // Unified Continuous Royal-Blue Bottom Nav Bar with 5 flush tabs (active tab protrudes taller in orange-gold!)
-            var navBg = CreateImage("NavBarBg", wrap, null, Palette.Hex("#0F5CD1"));
+            // Unified Continuous Royal-Sapphire Bottom Nav Bar with 5 flush tabs (active tab protrudes taller in royal gold!)
+            var navBg = CreateImage("NavBarBg", wrap, null, Palette.Hex("#0B3587"));
             SetAnchor(navBg.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0f, 74f), new Vector2(0f, 174f));
 
-            var topLine = CreateImage("NavTopLine", wrap, null, Palette.Hex("#5CC9FF"));
+            var topLine = CreateImage("NavTopLine", wrap, null, Palette.Hex("#FFE27A"));
             SetAnchor(topLine.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0f, 244f), new Vector2(0f, 5f));
 
             var tabsHost = CreateRect("NavTabs", wrap);
@@ -491,21 +693,23 @@ namespace LudoVibe
                 return btn;
             }
 
-            refs.TabSoonLeft  = AddTab(0, "SoonLeft",  "COMING SOON", false,                              LudoArtFactory.GetNavLockSprite(), null);
-            refs.TabInventory = AddTab(1, "Inventory", "INVENTORY",   activeScreen == ScreenId.Inventory, LudoArtFactory.GetNavDiceSprite(), "NEW");
-            refs.TabHome      = AddTab(2, "Home",      "HOME",        activeScreen == ScreenId.Lobby,     LudoArtFactory.GetNavHomeSprite(), null);
-            refs.TabShop      = AddTab(3, "Shop",      "SHOP",        activeScreen == ScreenId.Shop,      LudoArtFactory.GetNavShopSprite(), "FREE");
-            refs.TabSoonRight = AddTab(4, "SoonRight", "COMING SOON", false,                              LudoArtFactory.GetNavLockSprite(), null);
+            refs.TabSoonLeft  = AddTab(0, "SoonLeft",  "REWARDS",   false,                              LudoArtFactory.GetNavRewardsSprite(), null);
+            refs.TabInventory = AddTab(1, "Inventory", "INVENTORY", activeScreen == ScreenId.Inventory, LudoArtFactory.GetNavDiceSprite(),    "NEW");
+            refs.TabHome      = AddTab(2, "Home",      "HOME",      activeScreen == ScreenId.Lobby,     LudoArtFactory.GetNavHomeSprite(),    null);
+            refs.TabShop      = AddTab(3, "Shop",      "SHOP",      activeScreen == ScreenId.Shop,      LudoArtFactory.GetNavShopSprite(),    "FREE");
+            refs.TabSoonRight = AddTab(4, "SoonRight", "EVENTS",    false,                              LudoArtFactory.GetNavEventsSprite(),  null);
 
-            // Bring protruding active orange tab to front so its bright gold border overlaps neighbors cleanly
+            // Bring protruding active golden tab to front so its bright gold border overlaps neighbors cleanly
             if (activeTabRt != null) activeTabRt.SetAsLastSibling();
 
+            ApplyRedesignedBottomNav(refs);
             return refs;
         }
 
         public static void BindBottomNavBar(BottomNavRefs refs, Action<ScreenId> onScreen, Action<ModalId> onModal, Action onComingSoonFallback = null)
         {
             if (refs == null) return;
+            ApplyRedesignedBottomNav(refs);
             BindButton(refs.TabSoonLeft,  () => onModal?.Invoke(ModalId.DailyRewards));
             BindButton(refs.TabInventory, () => onScreen?.Invoke(ScreenId.Inventory));
             BindButton(refs.TabHome,      () => onScreen?.Invoke(ScreenId.Lobby));
@@ -517,13 +721,215 @@ namespace LudoVibe
             });
         }
 
-        public static void RefreshBottomNavBadges(BottomNavRefs refs, bool adsEnabled)
+        /// <summary>
+        /// Upgrades baked Bottom Navigation Bars across Lobby, Inventory, and Shop at runtime (zero Main.unity edits):
+        /// floating rounded royal-blue dock with luminous cyan border, protruding glowing golden rounded-square active
+        /// tab, thin tab dividers, capsule NEW/Free badges, and proper REWARDS / INVENTORY / HOME / SHOP / EVENTS labels.
+        /// </summary>
+        public static void ApplyRedesignedBottomNav(BottomNavRefs refs)
         {
-            if (refs == null || refs.TabShop == null) return;
-            var freeBadge = refs.TabShop.transform.Find("BadgeFree");
-            if (freeBadge != null) freeBadge.gameObject.SetActive(adsEnabled);
-            var notifDot = refs.TabShop.transform.Find("ShopNotif");
-            if (notifDot != null) notifDot.gameObject.SetActive(adsEnabled);
+            if (refs == null || refs.Root == null) return;
+
+            var navBg = refs.Root.Find("NavBarBg")?.GetComponent<UnityEngine.UI.Image>();
+            if (navBg != null)
+            {
+                navBg.sprite = LudoArtFactory.GetButtonSprite("nav_dock_bg");
+                navBg.type = UnityEngine.UI.Image.Type.Sliced;
+                navBg.color = Color.white;
+            }
+
+            // Hide legacy straight yellow top bar line — floating dock sprite now has its own cyan-rimmed rounded border
+            var topLine = refs.Root.Find("NavTopLine");
+            if (topLine != null) topLine.gameObject.SetActive(false);
+
+            // Add subtle translucent vertical dividers between the 5 tab slots inside the floating dock
+            var tabsHost = refs.Root.Find("NavTabs");
+            if (tabsHost != null && tabsHost.Find("DockDiv_1") == null)
+            {
+                for (int d = 1; d <= 4; d++)
+                {
+                    var div = CreateImage($"DockDiv_{d}", tabsHost, null, new Color(0.55f, 0.85f, 1f, 0.24f), false);
+                    float xFrac = d * 0.2f;
+                    SetAnchor(div.rectTransform, new Vector2(xFrac, 0.5f), new Vector2(xFrac, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(2f, 94f));
+                    div.transform.SetAsFirstSibling();
+                }
+            }
+
+            Sprite activePillSpr = LudoArtFactory.GetButtonSprite("nav_active_pill");
+            Sprite goldHaloSpr   = LudoArtFactory.GetGoldenGlowHaloSprite();
+            RectTransform activeTabRt = null;
+
+            void PolishTab(UnityEngine.UI.Button tabBtn, string properLabel, Sprite iconSpr)
+            {
+                if (tabBtn == null) return;
+                var rt = tabBtn.GetComponent<RectTransform>();
+                bool isActive = rt != null && rt.sizeDelta.y > 175f;
+
+                var bg = tabBtn.GetComponent<UnityEngine.UI.Image>();
+                if (bg != null)
+                {
+                    if (isActive)
+                    {
+                        bg.sprite = activePillSpr;
+                        bg.type = UnityEngine.UI.Image.Type.Sliced;
+                        bg.color = Color.white;
+                        if (rt != null)
+                        {
+                            rt.anchoredPosition = new Vector2(0f, -6f);
+                            rt.sizeDelta = new Vector2(6f, 184f);
+                        }
+                        if (tabBtn.transform.Find("ActiveGoldGlow") == null)
+                        {
+                            var halo = CreateImage("ActiveGoldGlow", tabBtn.transform, goldHaloSpr, Color.white, false);
+                            SetAnchor(halo.rectTransform, new Vector2(0.5f, 0.56f), new Vector2(0.5f, 0.56f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(268f, 238f));
+                            halo.transform.SetAsFirstSibling();
+                        }
+                        activeTabRt = rt;
+                    }
+                    else
+                    {
+                        bg.sprite = null;
+                        bg.color = Color.clear;
+                        if (rt != null)
+                        {
+                            rt.anchoredPosition = Vector2.zero;
+                            rt.sizeDelta = new Vector2(0f, 152f);
+                        }
+                    }
+                }
+
+                var ic = tabBtn.transform.Find("Icon")?.GetComponent<UnityEngine.UI.Image>();
+                if (ic != null)
+                {
+                    if (iconSpr != null) ic.sprite = iconSpr;
+                    ic.preserveAspect = true;
+                    float sz = isActive ? 102f : 80f;
+                    SetAnchor(ic.rectTransform, new Vector2(0.5f, isActive ? 0.62f : 0.61f), new Vector2(0.5f, isActive ? 0.62f : 0.61f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(sz, sz));
+                }
+
+                var lbl = tabBtn.transform.Find("Label")?.GetComponent<TextMeshProUGUI>();
+                if (lbl != null)
+                {
+                    lbl.text = properLabel;
+                    lbl.enableAutoSizing = true;
+                    lbl.fontSizeMin = 13f;
+                    lbl.fontSizeMax = isActive ? 24f : 18f;
+                    lbl.textWrappingMode = TextWrappingModes.NoWrap;
+                    lbl.color = isActive ? Color.white : Palette.Hex("#EAF6FF");
+                    SetAnchor(lbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, isActive ? 16f : 14f), new Vector2(-10f, 34f));
+                }
+            }
+
+            PolishTab(refs.TabSoonLeft,  LocalizationManager.T("nav.rewards",   "REWARDS"),   LudoArtFactory.GetNavRewardsSprite());
+            PolishTab(refs.TabInventory, LocalizationManager.T("nav.inventory", "INVENTORY"), LudoArtFactory.GetNavDiceSprite());
+            PolishTab(refs.TabHome,      LocalizationManager.T("nav.home",      "HOME"),      LudoArtFactory.GetNavHomeSprite());
+            PolishTab(refs.TabShop,      LocalizationManager.T("nav.shop",      "SHOP"),      LudoArtFactory.GetNavShopSprite());
+            PolishTab(refs.TabSoonRight, LocalizationManager.T("nav.events",    "EVENTS"),    LudoArtFactory.GetNavEventsSprite());
+
+            if (activeTabRt != null) activeTabRt.SetAsLastSibling();
+
+            // Polish Inventory "NEW" and Shop "Free" capsule pills straddling the top edge of the floating dock
+            if (refs.TabInventory != null)
+            {
+                var newPill = refs.TabInventory.transform.Find("BadgeNew")?.GetComponent<UnityEngine.UI.Image>();
+                if (newPill != null)
+                {
+                    newPill.sprite = LudoArtFactory.GetButtonSprite("tag_red_pill");
+                    newPill.type = UnityEngine.UI.Image.Type.Sliced;
+                    SetAnchor(newPill.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(106f, 40f));
+                    var nt = newPill.transform.Find("Txt")?.GetComponent<TextMeshProUGUI>();
+                    if (nt != null) nt.text = "NEW";
+                }
+            }
+
+            if (refs.TabShop != null)
+            {
+                var freePill = refs.TabShop.transform.Find("BadgeFree")?.GetComponent<UnityEngine.UI.Image>();
+                if (freePill != null)
+                {
+                    freePill.sprite = LudoArtFactory.GetButtonSprite("tag_green_pill");
+                    freePill.type = UnityEngine.UI.Image.Type.Sliced;
+                    SetAnchor(freePill.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(114f, 40f));
+                }
+
+                var notif = refs.TabShop.transform.Find("ShopNotif") as RectTransform;
+                if (notif != null)
+                {
+                    SetAnchor(notif, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-24f, -22f), new Vector2(38f, 38f));
+                    var nt = notif.Find("Txt")?.GetComponent<TextMeshProUGUI>();
+                    if (nt != null) { nt.fontSize = 22f; nt.lineSpacing = 0f; }
+                }
+            }
+
+            // Keep bottom dock floating cleanly near y = 16 by default (lifted above 74px native mobile Banner Ad when active).
+            SyncBottomNavDock(refs, showBannerSlot: false);
+        }
+
+        /// <summary>
+        /// Docks the floating rounded Bottom Navigation Bar cleanly at y = 16 whenever no native mobile
+        /// Banner Ad occupies the bottom strip, or lifts it cleanly above the 74px Banner strip when live mobile
+        /// banners are active so ads never overlap navigation tabs.
+        /// </summary>
+        public static void SyncBottomNavDock(BottomNavRefs refs, bool showBannerSlot)
+        {
+            if (refs == null || refs.Root == null) return;
+            float navBottomY = showBannerSlot ? 80f : 16f;
+
+            if (refs.AdBanner != null)
+                refs.AdBanner.SetActive(showBannerSlot);
+
+            var navBg = refs.Root.Find("NavBarBg") as RectTransform;
+            if (navBg != null)
+                SetAnchor(navBg, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0f, navBottomY), new Vector2(-32f, 152f));
+
+            var tabsHost = refs.Root.Find("NavTabs") as RectTransform;
+            if (tabsHost != null)
+                SetAnchor(tabsHost, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0f, navBottomY), new Vector2(-36f, 152f));
+
+            var topLine = refs.Root.Find("NavTopLine");
+            if (topLine != null) topLine.gameObject.SetActive(false);
+        }
+
+        public static void RefreshBottomNavBadges(BottomNavRefs refs, bool adsEnabled, bool? reserveNativeBannerSlot = null)
+        {
+            if (refs == null) return;
+            UpdateBottomNavLabels(refs);
+            if (refs.TabShop != null)
+            {
+                var freeBadge = refs.TabShop.transform.Find("BadgeFree");
+                if (freeBadge != null) freeBadge.gameObject.SetActive(adsEnabled);
+                var notifDot = refs.TabShop.transform.Find("ShopNotif");
+                if (notifDot != null) notifDot.gameObject.SetActive(adsEnabled);
+            }
+            bool showSlot = reserveNativeBannerSlot.HasValue
+                ? reserveNativeBannerSlot.Value
+                : (refs.AdBanner != null && refs.AdBanner.activeSelf);
+            SyncBottomNavDock(refs, showSlot);
+
+            // Hide baked "BANNER AD SPACE" placeholder label when live ads are enabled so the clean dark navy
+            // backdrop sits behind the native AdMob / Unity Ads adaptive banner without showing placeholder text.
+            if (adsEnabled && refs.AdBanner != null)
+            {
+                var adTxt = refs.AdBanner.transform.Find("AdText")?.GetComponent<TextMeshProUGUI>();
+                if (adTxt != null && !string.IsNullOrEmpty(adTxt.text))
+                    adTxt.text = string.Empty;
+            }
+        }
+
+        public static void UpdateBottomNavLabels(BottomNavRefs refs)
+        {
+            if (refs == null) return;
+            void SetTabLabel(UnityEngine.UI.Button tabBtn, string text)
+            {
+                if (tabBtn == null) return;
+                var lbl = tabBtn.transform.Find("Label")?.GetComponent<TextMeshProUGUI>();
+                if (lbl != null) lbl.text = text;
+            }
+            SetTabLabel(refs.TabSoonLeft,  LocalizationManager.T("nav.rewards",   "REWARDS"));
+            SetTabLabel(refs.TabInventory, LocalizationManager.T("nav.inventory", "INVENTORY"));
+            SetTabLabel(refs.TabHome,      LocalizationManager.T("nav.home",      "HOME"));
+            SetTabLabel(refs.TabShop,      LocalizationManager.T("nav.shop",      "SHOP"));
+            SetTabLabel(refs.TabSoonRight, LocalizationManager.T("nav.events",    "EVENTS"));
         }
     }
 }

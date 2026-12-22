@@ -151,17 +151,14 @@ namespace LudoVibe
             UiKit.SetAnchor(ribbon, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -54f), new Vector2(720f, 132f));
 
             var logo = UiKit.CreateImage("AuthHeroLogo", card.transform, LudoArtFactory.GetHeroLogoSprite(), Color.white);
-            UiKit.SetAnchor(logo.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -92f), new Vector2(360f, 276f));
+            UiKit.SetAnchor(logo.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(400f, 286f));
             logo.preserveAspect = true;
 
-            float authBrandY = (0.5f - 85f / 185f) * 276f;
-            var brandDepth = UiKit.CreateText("AuthBrandDepth", logo.transform, "LUDORA", 66f, Palette.Hex("#632600"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Warm);
-            brandDepth.overflowMode = TextOverflowModes.Overflow;
-            UiKit.SetAnchor(brandDepth.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, authBrandY - 5f), new Vector2(340f, 98f));
-
+            // Keep AuthBrandMain component with "LUDORA" text for branding tests while hiding duplicate flat text
+            // since hero_logo_v2.png already renders the full 3D golden LUDORA crest.
             var brandMain = UiKit.CreateText("AuthBrandMain", logo.transform, "LUDORA", 66f, Palette.Hex("#FFE43B"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Warm);
-            brandMain.overflowMode = TextOverflowModes.Overflow;
-            UiKit.SetAnchor(brandMain.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, authBrandY), new Vector2(340f, 98f));
+            brandMain.enabled = false;
+            UiKit.SetAnchor(brandMain.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(340f, 98f));
 
             var headline = UiKit.CreateText("Headline", card.transform,
                 "Save your coins, unlocked skins, and wins across every device.",
@@ -195,6 +192,15 @@ namespace LudoVibe
                 22f, Palette.TextSoftBlue, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.None);
             guestHint.textWrappingMode = TextWrappingModes.Normal;
             UiKit.SetAnchor(guestHint.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -818f), new Vector2(-128f, 52f));
+
+#if UNITY_IOS && !UNITY_EDITOR
+            // Apple App Review Guideline 4.8 compliance: never expose Android Google Sign-In on iOS without an active
+            // Apple Sign-In backend link; let iOS players enter cleanly via Play as Guest.
+            googleImg.gameObject.SetActive(false);
+            UiKit.SetAnchor(_guestBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -560f), new Vector2(740f, 132f));
+            guestHint.text = "Play offline anytime or jump right into Online rooms as Guest.";
+            UiKit.SetAnchor(guestHint.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -714f), new Vector2(-128f, 64f));
+#endif
 
             _statusText = UiKit.CreateText("AuthStatusTxt", card.transform, string.Empty, 23f, Palette.GoldBright, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
             _statusText.textWrappingMode = TextWrappingModes.Normal;
@@ -311,6 +317,7 @@ namespace LudoVibe
                 if (res.Succeeded)
                 {
                     _app?.State?.ResetLocalProgressAfterAccountDeletion();
+                    _app?.CloudAnalytics?.ResetAnalyticsData();
                     _app?.ShowToast(res.UserMessage);
                     _app?.RefreshAllViews();
                     Open(isWelcomeMode: true);

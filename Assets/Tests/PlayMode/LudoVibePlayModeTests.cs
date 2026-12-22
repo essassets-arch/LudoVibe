@@ -13,12 +13,18 @@ namespace LudoVibe.Tests
     {
         private const string SaveKey = "ludo_vibe_unity_save_v1";
         private const string RecoveryKey = "ludo_vibe_active_match_recovery_v1";
+        private const string ConsentKey = PrivacyConsentManager.PrefsKey;
+        private const string LanguageKey = "ludora_language_code_v1";
 
         private LudoVibeApp _app;
         private bool _hadPriorSave;
         private string _priorSaveJson;
         private bool _hadPriorRecovery;
         private string _priorRecoveryJson;
+        private bool _hadPriorConsent;
+        private string _priorConsentJson;
+        private bool _hadPriorLang;
+        private string _priorLangCode;
 
         [UnitySetUp]
         public IEnumerator LoadMainScene()
@@ -28,10 +34,17 @@ namespace LudoVibe.Tests
             _priorSaveJson = _hadPriorSave ? PlayerPrefs.GetString(SaveKey) : string.Empty;
             _hadPriorRecovery = PlayerPrefs.HasKey(RecoveryKey);
             _priorRecoveryJson = _hadPriorRecovery ? PlayerPrefs.GetString(RecoveryKey) : string.Empty;
+            _hadPriorConsent = PlayerPrefs.HasKey(ConsentKey);
+            _priorConsentJson = _hadPriorConsent ? PlayerPrefs.GetString(ConsentKey) : string.Empty;
+            _hadPriorLang = PlayerPrefs.HasKey(LanguageKey);
+            _priorLangCode = _hadPriorLang ? PlayerPrefs.GetString(LanguageKey) : string.Empty;
 
             PlayerPrefs.DeleteKey(SaveKey);
             PlayerPrefs.DeleteKey(RecoveryKey);
+            PlayerPrefs.DeleteKey(ConsentKey);
+            PlayerPrefs.DeleteKey(LanguageKey);
             PlayerPrefs.Save();
+            LocalizationManager.SetLanguage("en", persistPrefs: false, notify: false);
 
             // Never contact UGS from tests: no Cloud Save load/merge/sync, no Remote Config refresh
             LudoVibeApp.SuppressLiveServicesForTests = true;
@@ -56,10 +69,15 @@ namespace LudoVibe.Tests
             _app.State.Data.NoAdsDays = 0;
             _app.State.Data.NoAdsExpiryUtcTicks = 0;
             _app.State.Data.NoAdsAdProgress = 0;
+            _app.State.Data.AdProgress.Clear();
             _app.State.Data.OwnedTokens = new List<string> { "pin", "pawn" };
             _app.State.Data.OwnedDice = new List<string> { "white" };
             _app.State.Data.EquippedToken = "pin";
             _app.State.Data.EquippedDice = "white";
+            _app.State.Data.LanguageCode = "en";
+            _app.State.Data.MusicStyleIndex = 0;
+            LocalizationManager.SetLanguage("en", persistPrefs: false, notify: false);
+            SfxManager.Instance?.SetMusicStyle(MusicStyle.RoyalFiesta, immediate: true);
             _app.State.Data.LastDailySpinUtcTicks = 0;
             _app.State.Data.LastDailyRewardUtcTicks = 0;
             _app.State.Data.LastFreeShopCoinsUtcTicks = 0;
@@ -91,6 +109,13 @@ namespace LudoVibe.Tests
 
             if (_hadPriorRecovery) PlayerPrefs.SetString(RecoveryKey, _priorRecoveryJson);
             else PlayerPrefs.DeleteKey(RecoveryKey);
+
+            if (_hadPriorConsent) PlayerPrefs.SetString(ConsentKey, _priorConsentJson);
+            else PlayerPrefs.DeleteKey(ConsentKey);
+
+            if (_hadPriorLang) PlayerPrefs.SetString(LanguageKey, _priorLangCode);
+            else PlayerPrefs.DeleteKey(LanguageKey);
+            LocalizationManager.SetLanguage(_hadPriorLang ? _priorLangCode : "en", persistPrefs: false, notify: false);
 
             PlayerPrefs.Save();
             // Keep the restored PlayerPrefs safe: exiting Play Mode after the last test fires OnApplicationQuit,
@@ -538,12 +563,225 @@ namespace LudoVibe.Tests
             _app.BuyPack("Starter Pack", 20000, 3, "20K + 3D NO ADS");
             _app.ClaimFreeShopCoins(500);
             _app.WatchNoAdsProgress();
+            _app.WatchNoAds5DaysProgress();
+            _app.WatchNoAds15DaysProgress();
+            _app.WatchCoinPack6kProgress();
+            _app.WatchCoinPack15kProgress();
+            _app.WatchCoinPack50kProgress();
+            _app.WatchStarterPackProgress();
+            _app.WatchCoinChest50kProgress();
+            _app.WatchChristmasSaleProgress();
             _app.ClaimMatchSetupBonusCoins();
             yield return null;
 
             Assert.AreEqual(startCoins, _app.State.Data.Coins, "Unavailable providers must never grant coins");
             Assert.IsFalse(_app.State.IsNoAdsActive, "Unavailable providers must never grant No-Ads");
             Assert.AreEqual(0, _app.State.Data.NoAdsAdProgress, "Unavailable ad provider must never advance ad progress");
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.NoAds5DaysProgressKey));
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.NoAds15DaysProgressKey));
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.CoinPack6kProgressKey));
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.CoinPack15kProgressKey));
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.CoinPack50kProgressKey));
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.StarterPackProgressKey));
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.CoinChest50kProgressKey));
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.ChristmasSaleProgressKey));
+        }
+
+        [UnityTest]
+        public IEnumerator RemoveAdsAllThreeCards_UseRewardedAdsWhenIapDisabled()
+        {
+            var sandbox = new SandboxAdService { SimulateFailure = false };
+            _app.Ads = sandbox;
+            _app.Iap = new UnavailableIapService();
+            _app.ShowScreenImmediate(ScreenId.Shop);
+            _app.RefreshAllViews();
+            yield return null;
+
+            var removeRow = _app.ShopView.transform.Find("ShopScroll/Viewport/Content/RemoveAdsRow");
+            Assert.IsNotNull(removeRow);
+            Assert.IsTrue(removeRow.gameObject.activeSelf);
+
+            var sun16h = removeRow.Find("Sun_16 HOURS")?.GetComponent<Button>();
+            var sun5d  = removeRow.Find("Sun_5 DAYS")?.GetComponent<Button>();
+            var sun15d = removeRow.Find("Sun_15 DAYS")?.GetComponent<Button>();
+            Assert.IsNotNull(sun16h);
+            Assert.IsNotNull(sun5d);
+            Assert.IsNotNull(sun15d);
+            Assert.IsTrue(sun16h.gameObject.activeSelf);
+            Assert.IsTrue(sun5d.gameObject.activeSelf, "5 DAYS card must be visible in Ads-only mode");
+            Assert.IsTrue(sun15d.gameObject.activeSelf, "15 DAYS card must be visible in Ads-only mode");
+
+            Assert.AreEqual("Watch (0/5)",  sun16h.transform.Find("ActionBar/Lbl")?.GetComponent<TextMeshProUGUI>()?.text);
+            Assert.AreEqual("Watch (0/15)", sun5d.transform.Find("ActionBar/Lbl")?.GetComponent<TextMeshProUGUI>()?.text);
+            Assert.AreEqual("Watch (0/30)", sun15d.transform.Find("ActionBar/Lbl")?.GetComponent<TextMeshProUGUI>()?.text);
+
+            // Watch 15 rewarded ads on 5 DAYS -> unlocks 5 days No-Ads and resets progress to 0
+            for (int i = 0; i < LudoVibeApp.NoAds5DaysRequiredAds; i++)
+                sun5d.onClick.Invoke();
+            yield return null;
+
+            Assert.IsTrue(_app.State.IsNoAdsActive, "5 DAYS rewarded ads must activate No-Ads");
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.NoAds5DaysProgressKey), "5 DAYS progress must reset after unlock");
+            Assert.AreEqual(ModalId.Congrats, _app.Modals.ActiveModal);
+            _app.Modals.Close(true);
+
+            // Watch 1 rewarded ad on 15 DAYS -> advances progress to 1/30
+            sun15d.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(1, _app.State.GetAdProgress(LudoVibeApp.NoAds15DaysProgressKey));
+            Assert.AreEqual("Watch (1/30)", sun15d.transform.Find("ActionBar/Lbl")?.GetComponent<TextMeshProUGUI>()?.text);
+
+            // Coin Packs row is also visible and powered by rewarded ads in Ads-only mode
+            var coinPacksRow = _app.ShopView.transform.Find("ShopScroll/Viewport/Content/CoinPacksRow");
+            Assert.IsNotNull(coinPacksRow);
+            Assert.IsTrue(coinPacksRow.gameObject.activeSelf, "CoinPacksRow must be visible in Ads-only mode");
+            var pack6k = coinPacksRow.Find("CoinCard_6K")?.GetComponent<Button>();
+            var pack15k = coinPacksRow.Find("CoinCard_15K")?.GetComponent<Button>();
+            var pack50k = coinPacksRow.Find("CoinCard_50K")?.GetComponent<Button>();
+            Assert.IsNotNull(pack6k);
+            Assert.IsNotNull(pack15k);
+            Assert.IsNotNull(pack50k);
+            Assert.AreEqual("Watch (0/5)",  pack6k.transform.Find("CtaStrip/Txt")?.GetComponent<TextMeshProUGUI>()?.text);
+            Assert.AreEqual("Watch (0/10)", pack15k.transform.Find("CtaStrip/Txt")?.GetComponent<TextMeshProUGUI>()?.text);
+            Assert.AreEqual("Watch (0/20)", pack50k.transform.Find("CtaStrip/Txt")?.GetComponent<TextMeshProUGUI>()?.text);
+
+            int coinsBeforePack = _app.State.Data.Coins;
+            for (int i = 0; i < LudoVibeApp.CoinPack6kRequiredAds; i++)
+                pack6k.onClick.Invoke();
+            yield return null;
+
+            Assert.AreEqual(coinsBeforePack + 9000, _app.State.Data.Coins, "6K Coin Pack (+3K Extra) must grant 9,000 coins after 5 verified ads");
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.CoinPack6kProgressKey));
+            Assert.AreEqual(ModalId.Congrats, _app.Modals.ActiveModal);
+            _app.Modals.Close(true);
+
+            // Christmas Sale modal is openable in Ads-only mode and GET advances Rewarded Video progress
+            _app.OpenModal(ModalId.DiwaliSpecial);
+            yield return null;
+            Assert.AreEqual(ModalId.DiwaliSpecial, _app.Modals.ActiveModal);
+            var titleTxt = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_DiwaliSpecial/DiwaliFrame/DiwaliTitle")?.GetComponent<TextMeshProUGUI>();
+            Assert.AreEqual("Christmas", titleTxt?.text);
+            var xmasGetBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_DiwaliSpecial/BuyDiwaliBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(xmasGetBtn);
+            int coinsBeforeXmas = _app.State.Data.Coins;
+            for (int i = 0; i < LudoVibeApp.ChristmasSaleRequiredAds; i++)
+            {
+                xmasGetBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_DiwaliSpecial/BuyDiwaliBtn")?.GetComponent<Button>();
+                Assert.IsNotNull(xmasGetBtn);
+                xmasGetBtn.onClick.Invoke();
+            }
+            yield return null;
+
+            Assert.AreEqual(coinsBeforeXmas + 6000, _app.State.Data.Coins, "Christmas Sale must grant +6,000 coins after 10 verified ads");
+            Assert.IsTrue(_app.State.OwnsToken("lantern") && _app.State.OwnsToken("diya") && _app.State.OwnsDice("diwali"));
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.ChristmasSaleProgressKey));
+            Assert.AreEqual(ModalId.Congrats, _app.Modals.ActiveModal);
+            _app.Modals.Close(true);
+
+            // Starter Pack & 50K Coin Chest also work 100% ad-based when IAP is disabled!
+            var starterBanner = _app.ShopView.transform.Find("ShopScroll/Viewport/Content/StarterPackBanner");
+            Assert.IsNotNull(starterBanner);
+            Assert.IsTrue(starterBanner.gameObject.activeSelf, "Starter Pack must be visible via Rewarded Ads when IAP disabled");
+            var starterBtn = starterBanner.Find("BuyStarter")?.GetComponent<Button>();
+            Assert.IsNotNull(starterBtn);
+            Assert.AreEqual("Watch (0/15)", starterBtn.transform.Find("Price")?.GetComponent<TextMeshProUGUI>()?.text);
+
+            int coinsBeforeStarter = _app.State.Data.Coins;
+            for (int i = 0; i < LudoVibeApp.StarterPackRequiredAds; i++)
+                starterBtn.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(coinsBeforeStarter + 20000, _app.State.Data.Coins, "Starter Pack must grant +20,000 coins after 15 verified ads");
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.StarterPackProgressKey));
+            Assert.AreEqual(ModalId.Congrats, _app.Modals.ActiveModal);
+            _app.Modals.Close(true);
+
+            var offerChestBtn = _app.ShopView.transform.Find("ShopScroll/Viewport/Content/SpecialOffersRow/OfferChest")?.GetComponent<Button>();
+            Assert.IsNotNull(offerChestBtn);
+            Assert.IsTrue(offerChestBtn.gameObject.activeSelf, "50K Coin Chest banner must be visible in Ads-only mode");
+            _app.OpenModal(ModalId.CoinOffer);
+            yield return null;
+            Assert.AreEqual(ModalId.CoinOffer, _app.Modals.ActiveModal);
+            int coinsBeforeChest = _app.State.Data.Coins;
+            for (int i = 0; i < LudoVibeApp.CoinChest50kRequiredAds; i++)
+            {
+                var chestGet = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_CoinOffer/BuyChestBtn")?.GetComponent<Button>();
+                Assert.IsNotNull(chestGet);
+                chestGet.onClick.Invoke();
+            }
+            yield return null;
+            Assert.AreEqual(coinsBeforeChest + 50000, _app.State.Data.Coins, "50K Chest must grant +50,000 coins after 15 verified ads");
+            Assert.AreEqual(0, _app.State.GetAdProgress(LudoVibeApp.CoinChest50kProgressKey));
+            Assert.AreEqual(ModalId.Congrats, _app.Modals.ActiveModal);
+            _app.Modals.Close(true);
+        }
+
+        [UnityTest]
+        public IEnumerator SevenAuditFixes_PrivacyCopy_ChristmasNames_RenewDynamicDuration_RewardRushChips_AndFbHonesty()
+        {
+            // 1. PrivacyConsentOverlay must never claim "zero third-party ads" when Ads are enabled
+            _app.Ads = new SandboxAdService { SimulateFailure = false };
+            _app.Iap = new UnavailableIapService();
+            _app.PrivacyConsent.ResetToUnknown();
+            Assert.IsTrue(_app.TryOpenFirstLaunchPrivacyPrompt());
+            yield return null;
+            var bodyTxt = _app.PrivacyOverlay.transform.Find("PrivacyConsentBackdrop/PrivacyConsentPanelHost/PrivacyConsentCard/PrivacyBodyPanel/PrivacyBodyText")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(bodyTxt);
+            Assert.IsFalse(bodyTxt.text.Contains("zero third-party ads"), "Live-Ads disclosure must never falsely claim zero third-party ads");
+            _app.PrivacyOverlay.Hide();
+
+            // 2. Christmas Sale labels have auto-sizing enabled & match Inventory catalog names
+            Assert.AreEqual("Holiday Lantern", GameCatalog.FindToken("lantern").DisplayName);
+            Assert.AreEqual("Festive Flame", GameCatalog.FindToken("diya").DisplayName);
+            _app.OpenModal(ModalId.DiwaliSpecial);
+            yield return null;
+            var xmasItemLbl = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_DiwaliSpecial/DiwaliFrame/DiwaliItems/Holiday Lantern/Lb")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(xmasItemLbl);
+            Assert.IsTrue(xmasItemLbl.enableAutoSizing, "Christmas Sale item labels must auto-size to prevent clipping");
+            _app.Modals.Close(true);
+
+            // 3. Renew No-Ads reflects actual dynamic No-Ads status (not hardcoded "1 DAY LEFT!")
+            _app.State.Data.NoAdsExpiryUtcTicks = 0;
+            _app.State.Data.NoAdsDays = 0;
+            _app.OpenModal(ModalId.RenewNoAds);
+            yield return null;
+            var renewSub2 = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_RenewNoAds/RenewCard/Sub2")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(renewSub2);
+            Assert.AreNotEqual("1 DAY LEFT!", renewSub2.text, "Renew No-Ads must display real dynamic status, not static 1 DAY LEFT!");
+            Assert.IsNotNull(_app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_RenewNoAds/RenewAdProg"), "Renew No-Ads must show ad progress in Ads-only mode");
+            _app.Modals.Close(true);
+
+            // 4. Reward Rush requires exact 2 verified ads to unlock Tier 2 (matching 2 play chips)
+            _app.ShowScreenImmediate(ScreenId.Lobby);
+            _app.OpenModal(ModalId.RewardRush);
+            yield return null;
+            Assert.AreEqual(1, _app.State.Data.RewardRushUnlocked);
+            var watchRr = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_RewardRush/RRSheet/WatchRRBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(watchRr);
+            watchRr.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(1, _app.State.Data.RewardRushUnlocked, "1st ad should fill 1/2 chips without prematurely unlocking Tier 2");
+            Assert.AreEqual(1, _app.State.Data.RewardRushCurrentTierAds);
+            watchRr = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_RewardRush/RRSheet/WatchRRBtn")?.GetComponent<Button>();
+            watchRr.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(2, _app.State.Data.RewardRushUnlocked, "2nd ad must unlock Tier 2");
+            _app.Modals.Close(true);
+
+            // 5. Facebook Group tile stays hidden & never grants unverified free coins when FacebookGroupUrl is empty
+            int coinsBeforeFb = _app.State.Data.Coins;
+            _app.RefreshAllViews();
+            yield return null;
+            var fbMeta = _app.LobbyView.transform.Find("HeroRow/MetaFB")?.gameObject;
+            Assert.IsNotNull(fbMeta);
+            Assert.IsFalse(fbMeta.activeSelf, "Unconfigured FB Group tile must stay hidden");
+            _app.Modals.OpenFacebookGroup();
+            yield return null;
+            var fbJoin = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_FacebookGroup/FBJoinBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(fbJoin);
+            fbJoin.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(coinsBeforeFb, _app.State.Data.Coins, "FB Group must never grant unverified free coins without a real configured URL");
+            _app.Modals.Close(true);
         }
 
         [UnityTest]
@@ -1009,6 +1247,138 @@ namespace LudoVibe.Tests
         }
 
         [UnityTest]
+        public IEnumerator IndependentPrivacyConsentOverlay_AndSettingsToggle_ManageConsentWithoutBlockingGameplay()
+        {
+            // 1. Fresh launch starts fail-closed (Unknown -> analytics disabled)
+            Assert.IsNotNull(_app.PrivacyConsent);
+            Assert.AreEqual(AnalyticsConsentState.Unknown, _app.PrivacyConsent.AnalyticsState);
+            Assert.IsFalse(_app.CloudAnalytics.AnalyticsConsentGranted);
+
+            // 2. First-launch prompt: Back press dismisses while keeping Unknown (Not Decided -> disabled)
+            Assert.IsTrue(_app.TryOpenFirstLaunchPrivacyPrompt());
+            yield return null;
+            Assert.IsTrue(_app.PrivacyOverlay.IsOpen);
+            var bodyTxt = _app.PrivacyOverlay.transform.Find("PrivacyConsentBackdrop/PrivacyConsentPanelHost/PrivacyConsentCard/PrivacyBodyPanel/PrivacyBodyText")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(bodyTxt);
+            Assert.IsFalse(bodyTxt.text.Contains("Firebase"), "User-facing consent copy must stay free of technical jargon");
+            Assert.IsFalse(bodyTxt.text.Contains("UMP"), "User-facing consent copy must stay free of technical jargon");
+            Assert.IsFalse(bodyTxt.text.Contains("GA4"), "User-facing consent copy must stay free of technical jargon");
+
+            _app.HandleBackPress();
+            yield return null;
+            Assert.IsFalse(_app.PrivacyOverlay.IsOpen);
+            Assert.AreEqual(AnalyticsConsentState.Unknown, _app.PrivacyConsent.AnalyticsState);
+            Assert.IsFalse(_app.CloudAnalytics.AnalyticsConsentGranted);
+
+            // 3. Re-open prompt -> tap ALLOW -> Granted persisted & CloudAnalytics enabled
+            Assert.IsTrue(_app.TryOpenFirstLaunchPrivacyPrompt());
+            yield return null;
+            _app.PrivacyOverlay.AllowButton.onClick.Invoke();
+            yield return null;
+            Assert.IsFalse(_app.PrivacyOverlay.IsOpen);
+            Assert.AreEqual(AnalyticsConsentState.Granted, _app.PrivacyConsent.AnalyticsState);
+            Assert.IsTrue(_app.CloudAnalytics.AnalyticsConsentGranted);
+            Assert.IsFalse(_app.TryOpenFirstLaunchPrivacyPrompt(), "Prompt must not re-open once user has decided.");
+
+            // 4. Settings -> Privacy & Terms toggle withdraws consent (ON -> OFF -> Denied)
+            _app.OpenModal(ModalId.PrivacyLegal);
+            yield return null;
+            var toggleBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_PrivacyLegal/PrivacyCard/AnalyticsConsentRow/AnalyticsConsentToggleBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(toggleBtn, "Privacy & Terms modal must expose Gameplay Analytics toggle");
+            var toggleLbl = toggleBtn.GetComponentInChildren<TextMeshProUGUI>();
+            Assert.AreEqual("ON", toggleLbl.text);
+
+            toggleBtn.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(AnalyticsConsentState.Denied, _app.PrivacyConsent.AnalyticsState);
+            Assert.IsFalse(_app.CloudAnalytics.AnalyticsConsentGranted);
+
+            var toggleBtnAfter = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_PrivacyLegal/PrivacyCard/AnalyticsConsentRow/AnalyticsConsentToggleBtn")?.GetComponent<Button>();
+            Assert.AreEqual("OFF", toggleBtnAfter.GetComponentInChildren<TextMeshProUGUI>().text);
+            _app.Modals.Close(true);
+
+            // 5. Gameplay (Ludo + Snake) works identically while analytics consent is Denied
+            _app.QuickStartLudo(2, GameMode.VsComputer);
+            yield return null;
+            Assert.AreEqual(ScreenId.Ludo, _app.ActiveScreen);
+            Assert.IsTrue(_app.LudoView.Engine.IsActive);
+            _app.LeaveActiveMatchToLobby();
+            yield return WaitForFade();
+
+            _app.QuickStartSnake(2);
+            yield return null;
+            Assert.AreEqual(ScreenId.SnakeLadder, _app.ActiveScreen);
+            Assert.IsTrue(_app.SnakeView.Engine.IsActive);
+            _app.LeaveActiveMatchToLobby();
+            yield return WaitForFade();
+
+            // 6. Force Update takes precedence over Privacy Consent prompt, exposes Update Now & Cancel/Exit,
+            //    cannot be skipped with Back, and unlocks cleanly once updated.
+            _app.PrivacyConsent.ResetToUnknown();
+            _app.ApplyForceUpdateEvaluation(new ForceUpdateEvaluation
+            {
+                IsUpdateRequired = true,
+                FromPlayStore = true,
+                CurrentVersionName = "1.0.4",
+                AvailableVersionCode = 6,
+                PlayStoreMarketUrl = "market://details?id=com.emperorsmartsolutions.ludora",
+                PlayStoreHttpsUrl = "https://play.google.com/store/apps/details?id=com.emperorsmartsolutions.ludora",
+                Message = "Please update."
+            });
+            yield return null;
+            Assert.IsTrue(_app.IsForceUpdateRequired);
+            Assert.IsTrue(_app.ForceUpdateOverlay.IsOpen);
+            Assert.IsNotNull(_app.ForceUpdateOverlay.UpdateNowButton);
+            Assert.IsNotNull(_app.ForceUpdateOverlay.ExitButton);
+            Assert.AreEqual("UPDATE NOW", _app.ForceUpdateOverlay.UpdateNowButton.GetComponentInChildren<TextMeshProUGUI>()?.text);
+            Assert.AreEqual("CANCEL / EXIT", _app.ForceUpdateOverlay.ExitButton.GetComponentInChildren<TextMeshProUGUI>()?.text);
+            Assert.IsFalse(_app.TryOpenFirstLaunchPrivacyPrompt(), "Privacy prompt must stay blocked while Force Update is active");
+            Assert.IsFalse(_app.PrivacyOverlay.IsOpen);
+            _app.HandleBackPress();
+            Assert.IsTrue(_app.ForceUpdateOverlay.IsOpen, "Back press must never dismiss mandatory update popup");
+            _app.OpenModal(ModalId.Settings);
+            Assert.AreEqual(ModalId.None, _app.Modals.ActiveModal, "Modals must stay blocked while Force Update is active");
+            _app.ApplyForceUpdateEvaluation(new ForceUpdateEvaluation { IsUpdateRequired = false });
+            yield return null;
+            Assert.IsFalse(_app.IsForceUpdateRequired);
+            Assert.IsFalse(_app.ForceUpdateOverlay.IsOpen);
+        }
+
+        [UnityTest]
+        public IEnumerator OfferModalsAndShop_ShowGetButtonsWithoutCurrencyAmounts()
+        {
+            // Verify Shop runtime labels and Offer modals display "GET" with zero "$" prices.
+            _app.Modals.OpenRenewNoAds();
+            yield return null;
+            var renewBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_RenewNoAds/RenewCta")?.GetComponent<Button>();
+            Assert.IsNotNull(renewBtn);
+            Assert.AreEqual("GET", renewBtn.GetComponentInChildren<TextMeshProUGUI>().text);
+            foreach (var tmp in _app.Modals.GetComponentsInChildren<TextMeshProUGUI>(true))
+                Assert.IsFalse(tmp.text.Contains("$"), $"RenewNoAds must not display currency amount: {tmp.text}");
+
+            _app.Modals.OpenCoinOffer();
+            yield return null;
+            var chestBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_CoinOffer/BuyChestBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(chestBtn);
+            Assert.AreEqual("GET", chestBtn.GetComponentInChildren<TextMeshProUGUI>().text);
+            foreach (var tmp in _app.Modals.GetComponentsInChildren<TextMeshProUGUI>(true))
+                Assert.IsFalse(tmp.text.Contains("$"), $"CoinOffer must not display currency amount: {tmp.text}");
+
+            _app.Modals.OpenDiwaliSpecial();
+            yield return null;
+            var diwaliBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_DiwaliSpecial/BuyDiwaliBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(diwaliBtn);
+            Assert.AreEqual("GET", diwaliBtn.GetComponentInChildren<TextMeshProUGUI>().text);
+            foreach (var tmp in _app.Modals.GetComponentsInChildren<TextMeshProUGUI>(true))
+                Assert.IsFalse(tmp.text.Contains("$"), $"DiwaliSpecial must not display currency amount: {tmp.text}");
+
+            _app.Modals.Close(true);
+
+            foreach (var tmp in _app.ShopView.GetComponentsInChildren<TextMeshProUGUI>(true))
+                Assert.IsFalse(tmp.text.Contains("$"), $"ShopScreenView must not display currency amount: {tmp.text}");
+        }
+
+        [UnityTest]
         public IEnumerator AllScreensModalsAndRedirects_WorkCleanlyInFreeOnlyLudoraMode()
         {
             _app.Ads = new UnavailableAdService();
@@ -1145,13 +1515,63 @@ namespace LudoVibe.Tests
             yield return WaitForFade();
             Assert.AreEqual(ScreenId.Lobby, _app.ActiveScreen, "Leaving Snake match must redirect cleanly to Lobby");
 
-            // 8. Safe TabSoonRight redirect in Free-Only v1 (tested last so its toast never overlays gameplay store captures)
+            // 8. Redesigned Floating Bottom Nav displays proper REWARDS / INVENTORY / HOME / SHOP / EVENTS labels
+            //    (zero "COMING SOON") and sits cleanly at y = 16 when no native mobile banner is active (zero 74px banner gap).
+            var tabLeftLbl = _app.LobbyView.transform.Find("BottomNavWrap/NavTabs/Tab_SoonLeft/Label")?.GetComponent<TextMeshProUGUI>();
+            var tabRightLbl = _app.LobbyView.transform.Find("BottomNavWrap/NavTabs/Tab_SoonRight/Label")?.GetComponent<TextMeshProUGUI>();
+            Assert.AreEqual("REWARDS", tabLeftLbl?.text);
+            Assert.AreEqual("EVENTS", tabRightLbl?.text);
+            var navTabsRt = _app.LobbyView.transform.Find("BottomNavWrap/NavTabs") as RectTransform;
+            Assert.IsNotNull(navTabsRt);
+            Assert.AreEqual(16f, navTabsRt.anchoredPosition.y, 0.5f, "Floating Bottom Nav dock must sit at y=16 without empty 74px banner gap");
+
+            // Safe TabSoonRight redirect in Free-Only v1 (tested last so its toast never overlays gameplay store captures)
             var tabSoonRight = _app.LobbyView.transform.Find("BottomNavWrap/NavTabs/Tab_SoonRight")?.GetComponent<Button>();
             Assert.IsNotNull(tabSoonRight);
             tabSoonRight.onClick.Invoke();
             yield return null;
             Assert.AreEqual(ModalId.None, _app.Modals.ActiveModal, "TabSoonRight in Free-Only v1 must not open blocked IAP modal");
             if (captureStore && diagToggle != null) diagToggle.SetActive(prevDiagActive);
+        }
+
+        [UnityTest]
+        public IEnumerator SnakeWinOnTile100_TokenStaysAtTile100_NeverDriftsBackTo99()
+        {
+            var cfg = new MatchSetupConfig
+            {
+                Mode = GameMode.SnakeLadder,
+                PlayerCount = 2,
+                HumanColor = PlayerColor.Red,
+                IsPractice = true
+            };
+            _app.StartConfiguredMatch(cfg);
+            yield return WaitForFade();
+
+            _app.SnakeView.Engine.Players[0].Tile = 99;
+            _app.SnakeView.RefreshVisuals(instant: true);
+            yield return null;
+
+            Vector2 pos99 = _app.SnakeView.GetPlayerTokenVisualPosition(0);
+
+            // Roll exact 1 from tile 99 -> lands on tile 100 and wins!
+            _app.SnakeView.TriggerHumanRoll(forcedValue: 1);
+
+            float timeout = Time.realtimeSinceStartup + 5.0f;
+            while (_app.Modals.ActiveModal != ModalId.Victory && Time.realtimeSinceStartup < timeout)
+                yield return null;
+
+            Assert.AreEqual(ModalId.Victory, _app.Modals.ActiveModal, "Landing on tile 100 must open Victory modal");
+            Assert.AreEqual(100, _app.SnakeView.Engine.Players[0].Tile, "Winner logical tile must remain 100");
+
+            // Let several extra frames run to ensure Update() NEVER pulls the token back toward 99
+            for (int f = 0; f < 10; f++) yield return null;
+
+            Vector2 finalVisualPos = _app.SnakeView.GetPlayerTokenVisualPosition(0);
+            Vector2 expectedPos100 = _app.SnakeView.GetExpectedPlayerLocalPos(0);
+            Assert.LessOrEqual(Vector2.Distance(finalVisualPos, expectedPos100), 1.5f,
+                $"Winning token drifted off Tile 100! visual={finalVisualPos}, expected100={expectedPos100}, old99={pos99}");
+            Assert.Greater(Vector2.Distance(finalVisualPos, pos99), 50f,
+                "Winning token must stay at Tile 100 and never slide back to Tile 99");
         }
 
         [UnityTest]
@@ -1265,6 +1685,190 @@ namespace LudoVibe.Tests
             if (captureShots && diagToggle != null) diagToggle.SetActive(prevDiag);
             _app.LeaveActiveMatchToLobby();
             yield return WaitForFade();
+        }
+
+        [UnityTest]
+        public IEnumerator MusicStyles_AllThreeStereoStylesGenerateValidLoops_AndSwitchCleanlyFromSettings()
+        {
+            var sfx = SfxManager.Instance;
+            Assert.IsNotNull(sfx);
+            Assert.AreEqual(MusicStyle.RoyalFiesta, sfx.CurrentMusicStyle);
+
+            void AssertCurrentClipsValidStereo()
+            {
+                foreach (MusicTrack track in System.Enum.GetValues(typeof(MusicTrack)))
+                {
+                    var clip = sfx.GetMusicClip(track);
+                    Assert.IsNotNull(clip, $"Missing clip for {sfx.CurrentMusicStyle}/{track}");
+                    Assert.AreEqual(2, clip.channels, $"Expected stereo music clip for {sfx.CurrentMusicStyle}/{track}");
+                    Assert.Greater(clip.length, 10f, $"Expected full 8-bar loop (>10s) for {sfx.CurrentMusicStyle}/{track}");
+
+                    var probe = new float[2048];
+                    clip.GetData(probe, 0);
+                    float maxAmp = 0f;
+                    for (int i = 0; i < probe.Length; i++)
+                        if (Mathf.Abs(probe[i]) > maxAmp) maxAmp = Mathf.Abs(probe[i]);
+                    Assert.Greater(maxAmp, 0.02f, $"Audio buffer appears silent for {sfx.CurrentMusicStyle}/{track}");
+                }
+            }
+
+            AssertCurrentClipsValidStereo();
+
+            _app.OpenModal(ModalId.Settings);
+            yield return null;
+            Assert.AreEqual(ModalId.Settings, _app.Modals.ActiveModal);
+
+            var nextBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Settings/SettingsCard/MusicStyleRow/MusicNextBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(nextBtn, "Settings must include MusicNextBtn");
+            nextBtn.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(MusicStyle.FestiveRhythm, sfx.CurrentMusicStyle);
+            Assert.AreEqual((int)MusicStyle.FestiveRhythm, _app.State.Data.MusicStyleIndex);
+            AssertCurrentClipsValidStereo();
+
+            nextBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Settings/SettingsCard/MusicStyleRow/MusicNextBtn")?.GetComponent<Button>();
+            nextBtn.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(MusicStyle.VelvetLounge, sfx.CurrentMusicStyle);
+            Assert.AreEqual((int)MusicStyle.VelvetLounge, _app.State.Data.MusicStyleIndex);
+            AssertCurrentClipsValidStereo();
+
+            nextBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Settings/SettingsCard/MusicStyleRow/MusicNextBtn")?.GetComponent<Button>();
+            nextBtn.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(MusicStyle.RoyalFiesta, sfx.CurrentMusicStyle);
+
+            _app.Modals.Close(true);
+        }
+
+        [UnityTest]
+        public IEnumerator SettingsCountryLanguagePicker_FiltersRegions_SwitchesLanguageLive_AndPersists()
+        {
+            string shotDir = System.Environment.GetEnvironmentVariable("LUDORA_LANG_QA_DIR");
+            bool captureShots = !string.IsNullOrWhiteSpace(shotDir);
+            if (captureShots) System.IO.Directory.CreateDirectory(shotDir);
+
+            // 0. Capture clean unoccluded Lobby Homepage first
+            yield return null;
+            if (captureShots) CaptureQaShot(shotDir, "00_Lobby_Clean_NewUI.png", 540, 960);
+
+            // 1. Open Settings and verify Language row
+            _app.OpenModal(ModalId.Settings);
+            yield return null;
+            Assert.AreEqual(ModalId.Settings, _app.Modals.ActiveModal);
+            var langBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Settings/SettingsCard/LanguageRow/LanguageChangeBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(langBtn, "Settings must show LanguageChangeBtn");
+            if (captureShots) CaptureQaShot(shotDir, "01_Settings_EN.png", 540, 960);
+
+            // 2. Open Country-Wise Language Picker
+            langBtn.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(ModalId.LanguagePicker, _app.Modals.ActiveModal);
+            if (captureShots) CaptureQaShot(shotDir, "02_LangPicker_All.png", 540, 960);
+
+            // 2b. Check ASIA region (Japanese, Korean, Chinese, Thai, Vietnamese, Indonesian, etc.)
+            var asiaFilter = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_LanguagePicker/LangCard/RegionFilterRow/Region_Asia")?.GetComponent<Button>();
+            Assert.IsNotNull(asiaFilter);
+            asiaFilter.onClick.Invoke();
+            yield return null;
+            if (captureShots) CaptureQaShot(shotDir, "02b_LangPicker_Asia.png", 540, 960);
+
+            // 3. Filter to INDIA region and select India (Hindi)
+            var indiaFilter = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_LanguagePicker/LangCard/RegionFilterRow/Region_India")?.GetComponent<Button>();
+            Assert.IsNotNull(indiaFilter);
+            indiaFilter.onClick.Invoke();
+            yield return null;
+            Assert.IsNotNull(_app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_LanguagePicker/LangCard/LangScroll/Viewport/Content/Lang_hi"));
+            Assert.IsNotNull(_app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_LanguagePicker/LangCard/LangScroll/Viewport/Content/Lang_gu"));
+            if (captureShots) CaptureQaShot(shotDir, "03_LangPicker_India.png", 540, 960);
+
+            var hiBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_LanguagePicker/LangCard/LangScroll/Viewport/Content/Lang_hi")?.GetComponent<Button>();
+            hiBtn.onClick.Invoke();
+            yield return null;
+
+            Assert.AreEqual("hi", _app.State.CurrentLanguageCode);
+            Assert.AreEqual("hi", LocalizationManager.CurrentCode);
+            Assert.AreEqual(ModalId.Settings, _app.Modals.ActiveModal);
+            if (captureShots) CaptureQaShot(shotDir, "04_Settings_Hindi.png", 540, 960);
+
+            _app.Modals.Close(true);
+            yield return null;
+            var aiTitleHi = _app.LobbyView.transform.Find("ModesGrid/ModeVsAI/Title")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(aiTitleHi);
+            Assert.AreNotEqual("Vs Computer", aiTitleHi.text, "Lobby mode cards must translate immediately on language change");
+            if (captureShots) CaptureQaShot(shotDir, "05_Lobby_Hindi.png", 540, 960);
+
+            // 4. Switch to Spain (Spanish) and verify Lobby updates live
+            _app.SetLanguage("es");
+            yield return null;
+            Assert.AreEqual("vs Ordenador", aiTitleHi.text);
+            if (captureShots) CaptureQaShot(shotDir, "06_Lobby_Spanish.png", 540, 960);
+
+            // 5. Switch to UAE (Arabic RTL) and verify live UI update
+            _app.SetLanguage("ar-AE");
+            yield return null;
+            Assert.AreNotEqual("vs Ordenador", aiTitleHi.text);
+            if (captureShots) CaptureQaShot(shotDir, "07_Lobby_Arabic.png", 540, 960);
+
+            // 6. Switch back to English and verify exact default strings restored
+            _app.SetLanguage("en");
+            yield return null;
+            Assert.AreEqual("Vs Computer", aiTitleHi.text);
+            if (captureShots) CaptureQaShot(shotDir, "08_Lobby_English_NewUI.png", 540, 960);
+        }
+
+        [UnityTest]
+        public IEnumerator SnakePassPlayToggle_VictoryLayout_ShopPlusAndLanguageRegion_HaveZeroBugs()
+        {
+            // 1. Snake & Ladder MatchSetup exposes VS COMPUTER / PASS & PLAY toggle and launches 2 Human players when Pass & Play is selected
+            _app.OpenSetup(GameMode.SnakeLadder);
+            yield return null;
+            Assert.AreEqual(ModalId.MatchSetup, _app.Modals.ActiveModal);
+            Assert.IsTrue(_app.SetupConfig.SnakeVsAi, "Snake & Ladder defaults to VS COMPUTER for backward compatibility");
+
+            var ppBtn = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_MatchSetup/SetupCard/SnakeOpponentRow/SnakePassPlayBtn")?.GetComponent<Button>();
+            Assert.IsNotNull(ppBtn, "Snake & Ladder setup must expose PASS & PLAY opponent button");
+            ppBtn.onClick.Invoke();
+            yield return null;
+            Assert.IsFalse(_app.SetupConfig.SnakeVsAi, "Tapping PASS & PLAY must switch SnakeVsAi to false");
+
+            _app.StartConfiguredMatch(_app.SetupConfig);
+            yield return WaitForFade();
+            Assert.AreEqual(ScreenId.SnakeLadder, _app.ActiveScreen);
+            Assert.IsFalse(_app.SnakeView.Engine.LastVsAi, "Started Snake & Ladder match must honor PASS & PLAY mode");
+            Assert.AreEqual(2, _app.SnakeView.Engine.Players.Count);
+            Assert.IsTrue(_app.SnakeView.Engine.Players[0].IsHuman && !_app.SnakeView.Engine.Players[0].IsBot);
+            Assert.IsTrue(_app.SnakeView.Engine.Players[1].IsHuman && !_app.SnakeView.Engine.Players[1].IsBot);
+
+            // Reset SnakeVsAi back to default true and test 2-player Victory Podium compact VLG layout
+            _app.SetupConfig.SnakeVsAi = true;
+            var rankings = _app.SnakeView.Engine.BuildFinalRankings();
+            _app.Modals.OpenVictory(GameMode.SnakeLadder, rankings, 0, _app.ActiveMatchId);
+            yield return null;
+            var vlg = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_Victory/VictoryCard/PodiumList")?.GetComponent<VerticalLayoutGroup>();
+            Assert.IsNotNull(vlg);
+            Assert.IsFalse(vlg.childForceExpandHeight, "Victory podium VerticalLayoutGroup must not stretch 2-player rows apart with a blank middle gap");
+            _app.Modals.Close(true);
+
+            // 2. Shop StarterPack '+' sign is sized generously with Overflow so it is never clipped invisible
+            _app.ShowScreenImmediate(ScreenId.Shop);
+            _app.RefreshAllViews();
+            yield return null;
+            var plusTxt = _app.ShopView.transform.Find("ShopScroll/Viewport/Content/StarterPackBanner/Plus")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(plusTxt);
+            Assert.AreEqual(TextOverflowModes.Overflow, plusTxt.overflowMode);
+            Assert.GreaterOrEqual(plusTxt.rectTransform.sizeDelta.y, 80f);
+
+            // 3. Language Picker AMERICAS pill fits with zero text truncation
+            _app.OpenModal(ModalId.LanguagePicker);
+            yield return null;
+            var americasTxt = _app.Modals.transform.Find("ModalBackdrop/ModalHost/Modal_LanguagePicker/LangCard/RegionFilterRow/Region_Americas/Label")?.GetComponent<TextMeshProUGUI>();
+            Assert.IsNotNull(americasTxt);
+            Canvas.ForceUpdateCanvases();
+            americasTxt.ForceMeshUpdate();
+            Assert.IsFalse(americasTxt.isTextTruncated, "AMERICAS region button text must not truncate");
+            Assert.LessOrEqual(americasTxt.preferredWidth, americasTxt.rectTransform.rect.width + 8f, "AMERICAS label must fit inside its button rect");
+            _app.Modals.Close(true);
         }
 
         private static void CaptureQaShot(string dir, string fileName, int w = 540, int h = 960)

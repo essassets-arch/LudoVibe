@@ -110,6 +110,26 @@ namespace LudoVibe.Tests
             Assert.AreEqual(snakeTo, eng.Players[0].Tile);
         }
 
+        [Test]
+        public void SnakeCurveGeometry_StartsAtExactHeadAndEndsAtExactTailForAllSnakes()
+        {
+            foreach (var kv in SnakeLadderEngine.Snakes)
+            {
+                Vector2 head = SnakeLadderEngine.TileToNormalizedCenter(kv.Key);
+                Vector2 tail = SnakeLadderEngine.TileToNormalizedCenter(kv.Value);
+                SnakeLadderEngine.GetSnakeCurveControlPoints(kv.Key, kv.Value, head, tail, out Vector2 p1, out Vector2 p2);
+
+                Vector2 start = SnakeLadderEngine.EvaluateSnakePoint(kv.Key, kv.Value, head, tail, 0f);
+                Vector2 end = SnakeLadderEngine.EvaluateSnakePoint(kv.Key, kv.Value, head, tail, 1f);
+                Vector2 mid = SnakeLadderEngine.EvaluateSnakePoint(kv.Key, kv.Value, head, tail, 0.5f);
+
+                Assert.LessOrEqual(Vector2.Distance(head, start), 0.0001f, $"Snake {kv.Key}->{kv.Value} curve must start at exact head center");
+                Assert.LessOrEqual(Vector2.Distance(tail, end), 0.0001f, $"Snake {kv.Key}->{kv.Value} curve must end at exact tail center");
+                Assert.That(mid.x, Is.InRange(0.02f, 0.98f), $"Snake {kv.Key}->{kv.Value} midpoint X must stay inside board");
+                Assert.That(mid.y, Is.InRange(0.02f, 0.98f), $"Snake {kv.Key}->{kv.Value} midpoint Y must stay inside board");
+            }
+        }
+
         [TestCase(-3, 1)][TestCase(0, 1)][TestCase(7, 6)][TestCase(50, 6)]
         public void ExecuteRollAndResolve_ClampsDiceToNeverExceedSix(int forced, int expected)
         {

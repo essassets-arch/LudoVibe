@@ -243,7 +243,8 @@ namespace LudoVibe
             OnlineLobbyRosterPayload roster,
             LudoRuleSet ruleSet = null,
             string matchId = null,
-            int? deterministicSeed = null)
+            int? deterministicSeed = null,
+            bool allowAiFill = false)
         {
             if (!IsServer) return;
             if (_session == null) _session = new AuthoritativeLudoSession();
@@ -260,7 +261,10 @@ namespace LudoVibe
             {
                 roster.MatchStarted = true;
                 roster.ActiveMatchId = resolvedMatchId;
-                var expectedColors = MultiplayerSessionService.GetSeatColors(participants != null ? participants.Count : roster.Seats.Count);
+                int seatBasis = allowAiFill
+                    ? Mathf.Clamp(cfg != null ? cfg.PlayerCount : roster.Capacity, 2, 4)
+                    : (participants != null ? participants.Count : roster.Seats.Count);
+                var expectedColors = MultiplayerSessionService.GetSeatColors(seatBasis);
                 tokenSkins = new Dictionary<string, string>(roster.Seats.Count);
                 for (int i = 0; i < roster.Seats.Count; i++)
                 {
@@ -276,7 +280,7 @@ namespace LudoVibe
             }
 
             _heartbeatElapsed = 0f;
-            _session.CreateSession(cfg, participants, ruleSet, resolvedMatchId, deterministicSeed, allowAiFill: false, tokenSkinsByPlayer: tokenSkins);
+            _session.CreateSession(cfg, participants, ruleSet, resolvedMatchId, deterministicSeed, allowAiFill: allowAiFill, tokenSkinsByPlayer: tokenSkins);
 
             if (roster != null)
             {

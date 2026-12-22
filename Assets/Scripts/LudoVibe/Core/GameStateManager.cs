@@ -18,6 +18,7 @@ namespace LudoVibe
         private static readonly TimeSpan DailyRewardCooldown = TimeSpan.FromHours(20);
         private static readonly TimeSpan FreeShopCoinCooldown = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan MatchSetupBonusCooldown = TimeSpan.FromMinutes(15);
+        private static readonly TimeSpan RewardRushResetWindow = TimeSpan.FromHours(12);
 
         private readonly bool _usePlayerPrefs;
         private readonly Func<DateTime> _utcNow;
@@ -34,6 +35,8 @@ namespace LudoVibe
         public event Action OnStateChanged;
         public event Action<int> OnCoinsChanged;
         public event Action<ArenaTheme> OnThemeChanged;
+        public event Action<string> OnLanguageChanged;
+        public event Action<MusicStyle> OnMusicStyleChanged;
 
         public GameStateManager(bool usePlayerPrefs = true, Func<DateTime> utcNow = null)
         {
@@ -50,6 +53,12 @@ namespace LudoVibe
 
         public ArenaTheme CurrentArenaTheme =>
             (ArenaTheme)Mathf.Clamp(Data.ArenaThemeIndex, 0, 2);
+
+        public MusicStyle CurrentMusicStyle =>
+            (MusicStyle)Mathf.Clamp(Data.MusicStyleIndex, 0, 2);
+
+        public string CurrentLanguageCode =>
+            string.IsNullOrWhiteSpace(Data.LanguageCode) ? "en" : Data.LanguageCode;
 
         public BotDifficulty CurrentBotDifficulty =>
             (BotDifficulty)Mathf.Clamp(Data.BotDifficultyIndex, 0, 2);
@@ -112,23 +121,32 @@ namespace LudoVibe
                 Data.MatchTransactions = new List<MatchTransactionRecord>();
             if (!Data.OwnedTokens.Contains(Data.EquippedToken)) Data.EquippedToken = "pin";
             if (!Data.OwnedDice.Contains(Data.EquippedDice)) Data.EquippedDice = "white";
+            Data.MusicStyleIndex = Mathf.Clamp(Data.MusicStyleIndex, 0, 2);
+            if (string.IsNullOrWhiteSpace(Data.LanguageCode)) Data.LanguageCode = "en";
 
-            // Migrate legacy integer NoAdsDays into real UTC expiry timestamp
+            // Migrate legacy integer NoAdsDays into real UTC expiry timestamp (clamped safely)
+            DateTime now = _utcNow();
             if (Data.NoAdsExpiryUtcTicks <= 0 && Data.NoAdsDays > 0)
             {
-                Data.NoAdsExpiryUtcTicks = _utcNow().AddDays(Data.NoAdsDays).Ticks;
+                int safeLegacyDays = Mathf.Clamp(Data.NoAdsDays, 0, 365);
+                Data.NoAdsExpiryUtcTicks = safeLegacyDays > 0 ? now.AddDays(safeLegacyDays).Ticks : 0L;
             }
+            Data.NoAdsExpiryUtcTicks = NoAdsEntitlementService.SanitizeExpiryTicks(Data.NoAdsExpiryUtcTicks, now);
+            Data.RewardRushCurrentTierAds = Mathf.Max(0, Data.RewardRushCurrentTierAds);
             RefreshNoAdsDerivedDays();
         }
 
         private void RefreshNoAdsDerivedDays()
         {
             if (Data == null) return;
-            long nowTicks = _utcNow().Ticks;
-            if (Data.NoAdsExpiryUtcTicks > nowTicks)
+            DateTime now = _utcNow();
+            long cleanTicks = NoAdsEntitlementService.SanitizeExpiryTicks(Data.NoAdsExpiryUtcTicks, now);
+            if (cleanTicks != Data.NoAdsExpiryUtcTicks)
+                Data.NoAdsExpiryUtcTicks = cleanTicks;
+            if (cleanTicks > now.Ticks)
             {
-                double remDays = TimeSpan.FromTicks(Data.NoAdsExpiryUtcTicks - nowTicks).TotalDays;
-                Data.NoAdsDays = Mathf.Max(1, Mathf.CeilToInt((float)remDays));
+                double remDays = TimeSpan.FromTicks(cleanTicks - now.Ticks).TotalDays;
+                Data.NoAdsDays = Mathf.Clamp(Mathf.CeilToInt((float)remDays), 1, NoAdsEntitlementService.MaxEntitlementDays);
             }
             else
             {
@@ -293,14 +311,21 @@ namespace LudoVibe
                 SoundOn = primary.SoundOn,
                 MusicVolume = primary.MusicVolume,
                 SfxVolume = primary.SfxVolume,
+                MusicStyleIndex = Mathf.Clamp(primary.MusicStyleIndex, 0, 2),
+                LanguageCode = string.IsNullOrWhiteSpace(primary.LanguageCode) ? "en" : primary.LanguageCode,
                 ArenaThemeIndex = primary.ArenaThemeIndex,
                 BotDifficultyIndex = primary.BotDifficultyIndex,
 
-                // Monotonic progression counters & expiries: take maximum
+                // Monotonic progression counters & expiries: take maximum (sanitizing corrupt far-future ticks first!)
                 NoAdsAdProgress = Math.Max(local.NoAdsAdProgress, cloud.NoAdsAdProgress),
-                NoAdsExpiryUtcTicks = Math.Max(local.NoAdsExpiryUtcTicks, cloud.NoAdsExpiryUtcTicks),
-                NoAdsDays = Math.Max(local.NoAdsDays, cloud.NoAdsDays),
+                NoAdsExpiryUtcTicks = Math.Max(
+                    NoAdsEntitlementService.SanitizeExpiryTicks(local.NoAdsExpiryUtcTicks, DateTime.UtcNow),
+                    NoAdsEntitlementService.SanitizeExpiryTicks(cloud.NoAdsExpiryUtcTicks, DateTime.UtcNow)),
+                NoAdsDays = Math.Max(Mathf.Clamp(local.NoAdsDays, 0, NoAdsEntitlementService.MaxEntitlementDays),
+                                     Mathf.Clamp(cloud.NoAdsDays, 0, NoAdsEntitlementService.MaxEntitlementDays)),
                 RewardRushUnlocked = Math.Max(local.RewardRushUnlocked, cloud.RewardRushUnlocked),
+                RewardRushWindowStartUtcTicks = Math.Max(local.RewardRushWindowStartUtcTicks, cloud.RewardRushWindowStartUtcTicks),
+                RewardRushCurrentTierAds = Math.Max(local.RewardRushCurrentTierAds, cloud.RewardRushCurrentTierAds),
                 FbClaimed = local.FbClaimed || cloud.FbClaimed,
                 Wins = Math.Max(local.Wins, cloud.Wins),
                 Matches = Math.Max(local.Matches, cloud.Matches),
@@ -474,13 +499,17 @@ namespace LudoVibe
 
         public void GrantNoAdsHours(double hours, string idempotencyTxId = null)
         {
-            if (hours <= 0) return;
+            if (double.IsNaN(hours) || double.IsInfinity(hours) || hours <= 0.0 || hours > NoAdsEntitlementService.MaxSingleGrantHours)
+                return;
             if (!string.IsNullOrEmpty(idempotencyTxId) && !RecordTransactionId(idempotencyTxId))
                 return;
-            DateTime baseUtc = Data.NoAdsExpiryUtcTicks > _utcNow().Ticks
-                ? new DateTime(Data.NoAdsExpiryUtcTicks, DateTimeKind.Utc)
-                : _utcNow();
-            Data.NoAdsExpiryUtcTicks = baseUtc.AddHours(hours).Ticks;
+            DateTime now = _utcNow();
+            long clean = NoAdsEntitlementService.SanitizeExpiryTicks(Data.NoAdsExpiryUtcTicks, now);
+            DateTime baseUtc = clean > now.Ticks ? new DateTime(clean, DateTimeKind.Utc) : now;
+            DateTime targetUtc = baseUtc.AddHours(hours);
+            DateTime maxUtc = now.AddDays(NoAdsEntitlementService.MaxEntitlementDays);
+            if (targetUtc > maxUtc) targetUtc = maxUtc;
+            Data.NoAdsExpiryUtcTicks = targetUtc.Ticks;
             RefreshNoAdsDerivedDays();
             Save();
         }
@@ -509,16 +538,34 @@ namespace LudoVibe
         }
 
         /// <summary>
-        /// Enforces sequential Day 1..7 progression with real UTC cooldown between daily reward claims.
+        /// Enforces sequential Day 1..7 progression with real UTC 20h cooldown and automatic recurring Week 2+ reset
+        /// once all 7 days have been claimed and the 20h cooldown after Day 7 has elapsed.
         /// </summary>
+        public bool RefreshDailyRewardCycleIfReady()
+        {
+            if (Data == null || Data.DailyClaimed == null || Data.DailyClaimed.Count < 7)
+                return false;
+
+            if (Data.LastDailyRewardUtcTicks > 0)
+            {
+                var elapsed = _utcNow() - new DateTime(Data.LastDailyRewardUtcTicks, DateTimeKind.Utc);
+                if (elapsed < DailyRewardCooldown)
+                    return false;
+            }
+
+            Data.DailyClaimed.Clear();
+            Save();
+            return true;
+        }
+
         public int GetNextClaimableDailyDay(out TimeSpan cooldownRemaining)
         {
             cooldownRemaining = TimeSpan.Zero;
+            bool allSevenClaimed = true;
             int nextDay = 1;
             for (int d = 1; d <= 7; d++)
             {
-                if (!Data.DailyClaimed.Contains(d)) { nextDay = d; break; }
-                if (d == 7) return 0; // All 7 days claimed
+                if (!Data.DailyClaimed.Contains(d)) { nextDay = d; allSevenClaimed = false; break; }
             }
 
             if (Data.LastDailyRewardUtcTicks > 0 && Data.DailyClaimed.Count > 0)
@@ -527,16 +574,21 @@ namespace LudoVibe
                 if (elapsed < DailyRewardCooldown)
                 {
                     cooldownRemaining = DailyRewardCooldown - elapsed;
-                    return -nextDay; // Negative indicates locked by cooldown
+                    return allSevenClaimed ? -1 : -nextDay; // Negative indicates locked by cooldown
                 }
             }
-            return nextDay;
+            return allSevenClaimed ? 1 : nextDay;
         }
 
         public bool TryClaimDailyDay(int day, out string reason)
         {
             reason = null;
             if (day < 1 || day > 7) { reason = "Invalid day."; return false; }
+
+            // Start fresh 7-day cycle cleanly once Week 1 is complete and 20h cooldown has elapsed
+            if (Data.DailyClaimed.Count >= 7)
+                RefreshDailyRewardCycleIfReady();
+
             if (Data.DailyClaimed.Contains(day)) { reason = "Already claimed this day!"; return false; }
 
             int next = GetNextClaimableDailyDay(out TimeSpan wait);
@@ -553,6 +605,67 @@ namespace LudoVibe
 
             Data.DailyClaimed.Add(day);
             Data.LastDailyRewardUtcTicks = _utcNow().Ticks;
+            Save();
+            return true;
+        }
+
+        /// <summary>
+        /// Real 12-hour UTC reset window for Reward Rush. Resets claimed/unlocked tiers cleanly on expiration.
+        /// </summary>
+        public bool RefreshRewardRushWindowIfNeeded(out TimeSpan remaining)
+        {
+            DateTime now = _utcNow();
+            if (Data.RewardRushWindowStartUtcTicks <= 0 ||
+                Data.RewardRushWindowStartUtcTicks < NoAdsEntitlementService.MinValidUtcTicks ||
+                Data.RewardRushWindowStartUtcTicks > now.AddDays(1).Ticks)
+            {
+                Data.RewardRushWindowStartUtcTicks = now.Ticks;
+                remaining = RewardRushResetWindow;
+                return false;
+            }
+
+            var elapsed = now - new DateTime(Data.RewardRushWindowStartUtcTicks, DateTimeKind.Utc);
+            if (elapsed >= RewardRushResetWindow)
+            {
+                Data.RewardRushWindowStartUtcTicks = now.Ticks;
+                Data.RewardRushUnlocked = 1;
+                Data.RewardRushClaimed = new List<int> { 0 };
+                Data.RewardRushCurrentTierAds = 0;
+                remaining = RewardRushResetWindow;
+                Save();
+                return true;
+            }
+
+            remaining = RewardRushResetWindow - elapsed;
+            return false;
+        }
+
+        public int GetRewardRushNextTierRequiredAds()
+        {
+            int nextTier = Data.RewardRushUnlocked + 1;
+            if (nextTier < 0 || nextTier >= GameCatalog.RewardRushTiers.Length) return 0;
+            return Math.Max(1, GameCatalog.RewardRushTiers[nextTier].AdsNeeded);
+        }
+
+        public bool RecordRewardRushAdWatched(out bool tierUnlocked, out int currentAds, out int neededAds)
+        {
+            tierUnlocked = false;
+            currentAds = 0;
+            neededAds = GetRewardRushNextTierRequiredAds();
+            if (neededAds <= 0) return false;
+
+            Data.RewardRushCurrentTierAds++;
+            if (Data.RewardRushCurrentTierAds >= neededAds)
+            {
+                Data.RewardRushCurrentTierAds = 0;
+                Data.RewardRushUnlocked = Mathf.Min(GameCatalog.RewardRushTiers.Length - 1, Data.RewardRushUnlocked + 1);
+                tierUnlocked = true;
+                currentAds = neededAds;
+            }
+            else
+            {
+                currentAds = Data.RewardRushCurrentTierAds;
+            }
             Save();
             return true;
         }
@@ -645,6 +758,20 @@ namespace LudoVibe
             return 1;
         }
 
+        public void ResetAdProgress(string key)
+        {
+            if (string.IsNullOrEmpty(key) || Data == null || Data.AdProgress == null) return;
+            foreach (var entry in Data.AdProgress)
+            {
+                if (entry.Key == key)
+                {
+                    entry.Count = 0;
+                    Save();
+                    return;
+                }
+            }
+        }
+
         public bool OwnsToken(string id) => Data.OwnedTokens.Contains(id);
         public bool OwnsDice(string id) => Data.OwnedDice.Contains(id);
 
@@ -681,6 +808,21 @@ namespace LudoVibe
             Data.ArenaThemeIndex = (int)theme;
             Save();
             OnThemeChanged?.Invoke(theme);
+        }
+
+        public void SetMusicStyle(MusicStyle style)
+        {
+            Data.MusicStyleIndex = Mathf.Clamp((int)style, 0, 2);
+            Save();
+            OnMusicStyleChanged?.Invoke(CurrentMusicStyle);
+        }
+
+        public void SetLanguageCode(string code)
+        {
+            string normalized = string.IsNullOrWhiteSpace(code) ? "en" : code.Trim();
+            Data.LanguageCode = normalized;
+            Save();
+            OnLanguageChanged?.Invoke(normalized);
         }
 
         public void SetBotDifficulty(BotDifficulty difficulty)

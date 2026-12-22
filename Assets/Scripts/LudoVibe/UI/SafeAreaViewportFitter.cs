@@ -279,7 +279,7 @@ namespace LudoVibe
             }
             else
             {
-                bleedImg = UiKit.CreateImage("NavBottomSafeBleed", navWrap.parent, null, Palette.Hex("#0F5CD1"), false);
+                bleedImg = UiKit.CreateImage("NavBottomSafeBleed", navWrap.parent, null, Palette.Hex("#0B3587"), false);
                 bleedImg.transform.SetSiblingIndex(navWrap.GetSiblingIndex());
             }
             if (bleedImg != null)

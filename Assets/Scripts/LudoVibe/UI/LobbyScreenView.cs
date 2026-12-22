@@ -92,6 +92,11 @@ namespace LudoVibe
             _modeLocalBtn  = BuildModeCard(gridRt, "ModeLocal",  "Local Multiplayer", "mode_local",  "local",  null);
             _modeSnakeBtn  = BuildModeCard(gridRt, "ModeSnake",  "Snake Ladder",      "mode_snake",  "snake",  null);
             _modeOnlineBtn = BuildModeCard(gridRt, "ModeOnline", "Online",            "mode_online", "online", "Coming Soon");
+            if (_modeOnlineBtn != null)
+            {
+                var p = _modeOnlineBtn.transform.Find("ComingSoonPill");
+                if (p != null) p.gameObject.SetActive(false);
+            }
 
             // Exact 5-tab Bottom Nav Bar
             _bottomNav = UiKit.CreateBottomNavBar(parent, ScreenId.Lobby);
@@ -123,7 +128,7 @@ namespace LudoVibe
             UiKit.BindButton(_modeOnlineBtn, () => _app.OpenOnlineLobby());
 
             UiKit.BindBottomNavBar(_bottomNav, id => _app.GoScreen(id), mId => _app.OpenModal(mId),
-                () => { if (_app.IsIapEnabled) _app.OpenModal(ModalId.DiwaliSpecial); else _app.ShowToast("More events coming soon!"); });
+                () => { if ((_app.IsAdsEnabled || _app.IsIapEnabled) && _app.State.LiveOpsEnabled) _app.OpenModal(ModalId.DiwaliSpecial); else _app.ShowToast("More events coming soon!"); });
 
             // Capture any Inspector reposition of HeroLogo as the new bobbing base and apply LUDORA branding cleanly at runtime
             if (_logoRect != null)
@@ -131,6 +136,7 @@ namespace LudoVibe
                 _logoBasePos = _logoRect.anchoredPosition;
                 ApplyLudoraHeroBrand();
             }
+            ApplyHomepageVisualRedesign();
         }
 
         private void ApplyLudoraHeroBrand()
@@ -138,7 +144,13 @@ namespace LudoVibe
             if (_logoRect == null) return;
             var logoImg = _logoRect.GetComponent<UnityEngine.UI.Image>();
             if (logoImg != null)
+            {
                 logoImg.sprite = LudoArtFactory.GetHeroLogoSprite();
+                logoImg.preserveAspect = true;
+            }
+            // Frame the exact 3D LUDORA emblem generously between left & right meta columns
+            _logoBasePos = new Vector2(0f, -6f);
+            UiKit.SetAnchor(_logoRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), _logoBasePos, new Vector2(604f, 434f));
 
             string[] legacyLetters = { "Logo_L", "Logo_U", "Logo_D", "Logo_O" };
             for (int i = 0; i < legacyLetters.Length; i++)
@@ -147,22 +159,154 @@ namespace LudoVibe
                 if (child != null) child.gameObject.SetActive(false);
             }
 
-            float brandY = (0.5f - 85f / 185f) * 426f;
+            // Keep LogoVibe component & "LUDORA" string for brand assertions, while disabling duplicate flat text
+            // because the new 3D hero_logo_v2 artwork already contains the golden LUDORA crest lettering.
             var depthTxt = _logoRect.Find("LogoVibeDepth")?.GetComponent<TextMeshProUGUI>();
             if (depthTxt != null)
             {
                 depthTxt.text = "LUDORA";
-                depthTxt.fontSize = 104f;
-                depthTxt.overflowMode = TextOverflowModes.Overflow;
-                UiKit.SetAnchor(depthTxt.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, brandY - 8f), new Vector2(520f, 150f));
+                depthTxt.gameObject.SetActive(false);
             }
             var mainTxt = _logoRect.Find("LogoVibe")?.GetComponent<TextMeshProUGUI>();
             if (mainTxt != null)
             {
                 mainTxt.text = "LUDORA";
-                mainTxt.fontSize = 104f;
-                mainTxt.overflowMode = TextOverflowModes.Overflow;
-                UiKit.SetAnchor(mainTxt.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, brandY), new Vector2(520f, 150f));
+                mainTxt.enabled = false;
+            }
+        }
+
+        /// <summary>
+        /// Upgrades the baked Lobby screen at runtime (zero Main.unity edits) to match the royal reference homepage:
+        /// deep uncluttered cobalt glow, sleek sky-blue meta tiles with capsule badges, and 2x2 glossy mode cards
+        /// with bottom jewel CTA pill bars &amp; circular right chevrons.
+        /// </summary>
+        private void ApplyHomepageVisualRedesign()
+        {
+            // Keep Lobby background clean & radiant (very subtle texture so the LUDORA logo & 4 vibrant cards pop)
+            var tilePat = transform.Find("TilePattern")?.GetComponent<UnityEngine.UI.RawImage>();
+            if (tilePat != null)
+                tilePat.color = new Color(1f, 1f, 1f, 0.14f);
+
+            // Upgrade all 4 Meta Buttons (Daily Spin, FB Group, Get Coin, No Ads Offer) to sleek glossy sky-blue tiles
+            Sprite metaTileSpr = LudoArtFactory.GetButtonSprite("meta_tile");
+            Sprite redPillSpr  = LudoArtFactory.GetButtonSprite("tag_red_pill");
+            UnityEngine.UI.Button[] metas = { _spinBtn, _fbBtn, _getCoinBtn, _noAdsBtn };
+            for (int i = 0; i < metas.Length; i++)
+            {
+                var mb = metas[i];
+                if (mb == null) continue;
+                var bg = mb.GetComponent<UnityEngine.UI.Image>();
+                if (bg != null)
+                {
+                    bg.sprite = metaTileSpr;
+                    bg.type = UnityEngine.UI.Image.Type.Sliced;
+                }
+                var freePill = mb.transform.Find("BadgeFree")?.GetComponent<UnityEngine.UI.Image>();
+                if (freePill != null)
+                {
+                    freePill.sprite = redPillSpr;
+                    freePill.type = UnityEngine.UI.Image.Type.Sliced;
+                    UiKit.SetAnchor(freePill.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-12f, -2f), new Vector2(102f, 40f));
+                }
+                var badge50 = mb.transform.Find("Badge50")?.GetComponent<UnityEngine.UI.Image>();
+                if (badge50 != null)
+                {
+                    badge50.sprite = redPillSpr;
+                    badge50.type = UnityEngine.UI.Image.Type.Sliced;
+                    UiKit.SetAnchor(badge50.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-10f, -2f), new Vector2(102f, 40f));
+                    var bTxt = badge50.transform.Find("Txt")?.GetComponent<TextMeshProUGUI>();
+                    if (bTxt != null) { bTxt.fontSize = 21f; bTxt.lineSpacing = 0f; }
+                }
+            }
+
+            // Slightly refine ModesGrid vertical framing so cards sit balanced between LUDORA crest & floating nav dock
+            var modesGrid = transform.Find("ModesGrid") as RectTransform;
+            if (modesGrid != null)
+            {
+                UiKit.SetAnchor(modesGrid, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -148f), new Vector2(996f, 956f));
+                var glg = modesGrid.GetComponent<UnityEngine.UI.GridLayoutGroup>();
+                if (glg != null)
+                {
+                    glg.spacing = new Vector2(30f, 30f);
+                    glg.cellSize = new Vector2(482f, 462f);
+                }
+            }
+
+            UpgradeModeCard(_modeAiBtn,     "mode_ai",     "mode_pill_ai",     "ai",     addSunburst: true);
+            UpgradeModeCard(_modeLocalBtn,  "mode_local",  "mode_pill_local",  "local",  addSunburst: false);
+            UpgradeModeCard(_modeSnakeBtn,  "mode_snake",  "mode_pill_snake",  "snake",  addSunburst: false);
+            UpgradeModeCard(_modeOnlineBtn, "mode_online", "mode_pill_online", "online", addSunburst: false);
+        }
+
+        private static void UpgradeModeCard(UnityEngine.UI.Button cardBtn, string cardStyle, string pillStyle, string artKey, bool addSunburst)
+        {
+            if (cardBtn == null) return;
+            var cardImg = cardBtn.GetComponent<UnityEngine.UI.Image>();
+            if (cardImg != null)
+            {
+                cardImg.sprite = LudoArtFactory.GetButtonSprite(cardStyle);
+                cardImg.type = UnityEngine.UI.Image.Type.Sliced;
+            }
+
+            // Optional warm sunburst glow behind Card 1's isometric Ludo board & tumbling red die
+            if (addSunburst && cardBtn.transform.Find("CardSunburst") == null)
+            {
+                var rays = UiKit.CreateImage("CardSunburst", cardBtn.transform,
+                    LudoArtFactory.GetSunburstSprite("sun_mode_ai_card", new Color(1f, 0.96f, 0.65f, 0.34f), Color.clear, true),
+                    Color.white, false);
+                UiKit.SetAnchor(rays.rectTransform, new Vector2(0.5f, 0.64f), new Vector2(0.5f, 0.64f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(430f, 340f));
+                rays.transform.SetAsFirstSibling();
+            }
+
+            // Frame the 3D mode artwork cleanly in the upper 70% above the bottom pill CTA bar
+            var artTr = cardBtn.transform.Find("Art");
+            if (artTr != null)
+            {
+                var artImg = artTr.GetComponent<UnityEngine.UI.Image>();
+                if (artImg != null)
+                {
+                    artImg.sprite = LudoArtFactory.GetModeArtSprite(artKey);
+                    artImg.preserveAspect = true;
+                    UiKit.SetAnchor(artImg.rectTransform, new Vector2(0.5f, 0.635f), new Vector2(0.5f, 0.635f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(416f, 318f));
+                }
+            }
+
+            // Add glossy bottom pill bar with right circular '>' chevron behind Title (keeping Title path unchanged for tests!)
+            var pillTr = cardBtn.transform.Find("ModePillBg");
+            UnityEngine.UI.Image pillImg;
+            if (pillTr == null)
+            {
+                pillImg = UiKit.CreatePanel("ModePillBg", cardBtn.transform, pillStyle, false);
+                var chev = UiKit.CreateImage("Chevron", pillImg.transform, LudoArtFactory.GetModeChevronSprite(), Color.white, false);
+                UiKit.SetAnchor(chev.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 2f), new Vector2(54f, 54f));
+            }
+            else
+            {
+                pillImg = pillTr.GetComponent<UnityEngine.UI.Image>();
+                if (pillImg != null) pillImg.sprite = LudoArtFactory.GetButtonSprite(pillStyle);
+            }
+            if (pillImg != null)
+            {
+                UiKit.SetAnchor(pillImg.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(-32f, 88f));
+            }
+
+            var titleTr = cardBtn.transform.Find("Title");
+            if (titleTr != null)
+            {
+                if (pillImg != null)
+                    pillImg.transform.SetSiblingIndex(Mathf.Max(0, titleTr.GetSiblingIndex()));
+                titleTr.SetAsLastSibling();
+                var titleTxt = titleTr.GetComponent<TextMeshProUGUI>();
+                if (titleTxt != null)
+                {
+                    titleTxt.alignment = TextAlignmentOptions.Center;
+                    titleTxt.enableAutoSizing = true;
+                    titleTxt.fontSizeMin = 18f;
+                    titleTxt.fontSizeMax = 34f;
+                    titleTxt.textWrappingMode = TextWrappingModes.NoWrap;
+                    // Centered neatly inside pill with generous breathing room before the right circular chevron
+                    UiKit.SetAnchor(titleTxt.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(-26f, 24f), new Vector2(-148f, 80f));
+                }
             }
         }
 
@@ -265,13 +409,52 @@ namespace LudoVibe
             if (_spinNotifDot != null) _spinNotifDot.SetActive(!spinClaimed && state.LiveOpsEnabled);
             if (_spinBtn != null && _spinBtn.transform.parent != null)
                 _spinBtn.transform.parent.gameObject.SetActive(state.LiveOpsEnabled);
+            if (_fbBtn != null && _fbBtn.transform.parent != null)
+                _fbBtn.transform.parent.gameObject.SetActive(_app != null && _app.HasConfiguredFacebookGroupUrl);
             if (_getCoinBtn != null && _getCoinBtn.transform.parent != null)
                 _getCoinBtn.transform.parent.gameObject.SetActive(state.LiveOpsEnabled && adsEnabled);
             if (_noAdsBtn != null && _noAdsBtn.transform.parent != null)
-                _noAdsBtn.transform.parent.gameObject.SetActive(iapEnabled);
-            if (_bottomNav != null && _bottomNav.AdBanner != null)
-                _bottomNav.AdBanner.SetActive(adsEnabled && !state.IsNoAdsActive);
-            UiKit.RefreshBottomNavBadges(_bottomNav, adsEnabled);
+                _noAdsBtn.transform.parent.gameObject.SetActive(adsEnabled || iapEnabled);
+            bool reserveBanner = _app != null && _app.ShouldReserveNativeBannerSpace;
+            UiKit.RefreshBottomNavBadges(_bottomNav, adsEnabled, reserveBanner);
+            ApplyLocalizedLabels();
+        }
+
+        private void ApplyLocalizedLabels()
+        {
+            SetMetaLabel(_spinBtn,    LocalizationManager.T("lobby.daily_spin",   "DAILY SPIN"));
+            SetMetaLabel(_fbBtn,      LocalizationManager.T("lobby.fb_group",     "FB GROUP"));
+            SetMetaLabel(_getCoinBtn, LocalizationManager.T("lobby.get_coin",     "GET COIN"));
+            SetMetaLabel(_noAdsBtn,   LocalizationManager.T("lobby.no_ads_offer", "NO ADS OFFER"));
+
+            SetModeCardTitle(_modeAiBtn,     LocalizationManager.T("lobby.mode_ai",     "vs Computer"));
+            SetModeCardTitle(_modeLocalBtn,  LocalizationManager.T("lobby.mode_local",  "Local Multiplayer"));
+            SetModeCardTitle(_modeSnakeBtn,  LocalizationManager.T("lobby.mode_snake",  "Snake Ladder"));
+            SetModeCardTitle(_modeOnlineBtn, LocalizationManager.T("lobby.mode_online", "Online"));
+        }
+
+        private static void SetMetaLabel(UnityEngine.UI.Button tileBtn, string text)
+        {
+            if (tileBtn == null || tileBtn.transform.parent == null) return;
+            var lbl = tileBtn.transform.parent.Find("MetaLabel")?.GetComponent<TextMeshProUGUI>();
+            if (lbl == null) return;
+            lbl.text = text;
+            lbl.enableAutoSizing = true;
+            lbl.fontSizeMin = 14f;
+            lbl.fontSizeMax = 22f;
+            lbl.textWrappingMode = TextWrappingModes.NoWrap;
+        }
+
+        private static void SetModeCardTitle(UnityEngine.UI.Button cardBtn, string text)
+        {
+            if (cardBtn == null) return;
+            var lbl = cardBtn.transform.Find("Title")?.GetComponent<TextMeshProUGUI>();
+            if (lbl == null) return;
+            lbl.text = text;
+            lbl.enableAutoSizing = true;
+            lbl.fontSizeMin = 18f;
+            lbl.fontSizeMax = 34f;
+            lbl.textWrappingMode = TextWrappingModes.NoWrap;
         }
 
         private void Update()

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Unity.Netcode;
 using Unity.Services.Multiplayer;
@@ -44,14 +45,40 @@ namespace LudoVibe
         private const string PropAvatar = "avatar";
         private const string PropSkin = "skin";
         private const string PropReady = "ready";
+        public const string PropQueueKey = "queue";
+        public const string PublicQuickMatchPayloadToken = "QUICK_MATCH";
         public const int SessionRequestTimeoutMs = 15000;
+        public const int QuickJoinLookupTimeoutSeconds = 3;
 
-        private static async Task<T> WithTimeoutAsync<T>(Task<T> task, int timeoutMs, string timeoutMessage)
+        public static string BuildQuickMatchQueueKey(int capacity) =>
+            $"quick_v{OnlineProtocolVersion.WireProtocolVersion}_{Mathf.Clamp(capacity, 2, 4)}p";
+
+        public static bool IsClientRoomCodeAuthorized(string presentedCode, string sessionCode, bool isPrivateSession, bool matchStarted)
         {
-            var delayTask = Task.Delay(timeoutMs);
+            if (!string.IsNullOrEmpty(sessionCode) &&
+                string.Equals(presentedCode, sessionCode, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (!isPrivateSession && !matchStarted &&
+                string.Equals(presentedCode, PublicQuickMatchPayloadToken, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static async Task<T> WithTimeoutAsync<T>(Task<T> task, int timeoutMs, string timeoutMessage, CancellationToken ct = default)
+        {
+            var delayTask = Task.Delay(timeoutMs, ct);
             var completed = await Task.WhenAny(task, delayTask);
             if (completed == delayTask)
+            {
+                ct.ThrowIfCancellationRequested();
                 throw new TimeoutException(timeoutMessage);
+            }
             return await task;
         }
 
@@ -65,10 +92,54 @@ namespace LudoVibe
 
         public bool IsInSession => _session != null;
         public bool IsHost => _session != null && _session.IsHost;
+        public bool IsPublicQuickMatch { get; private set; }
         public string RoomCode => _session?.Code ?? _roster?.RoomCode ?? string.Empty;
         public string SessionId => _session?.Id ?? string.Empty;
         public OnlineLobbyRosterPayload CurrentRoster => _roster;
         public NetworkLudoAuthorityBehaviour Authority => _authority;
+
+        public bool AllSeatedPlayersConnected()
+        {
+            if (_roster == null || _roster.Seats == null || _roster.Seats.Count == 0) return false;
+            for (int i = 0; i < _roster.Seats.Count; i++)
+                if (!_roster.Seats[i].IsConnected) return false;
+            return true;
+        }
+
+        public bool IsQuickMatchRoomFull =>
+            IsPublicQuickMatch &&
+            _roster != null &&
+            !_roster.MatchStarted &&
+            _roster.Seats != null &&
+            _roster.Seats.Count >= Mathf.Clamp(_roster.Capacity, 2, 4) &&
+            AllSeatedPlayersConnected();
+
+        public bool CanStartQuickMatchNow(bool allowAiFill, out string reason)
+        {
+            if (!IsHost || !IsPublicQuickMatch)
+            {
+                reason = "Only the match host can start Quick Match.";
+                return false;
+            }
+            if (_roster == null || _roster.MatchStarted)
+            {
+                reason = "Match has already started.";
+                return false;
+            }
+            int minPlayers = allowAiFill ? 1 : 2;
+            if (_roster.Seats == null || _roster.Seats.Count < minPlayers)
+            {
+                reason = allowAiFill ? "Waiting for player seat." : "Waiting for online players to join...";
+                return false;
+            }
+            if (!AllSeatedPlayersConnected())
+            {
+                reason = "Waiting for all players to connect...";
+                return false;
+            }
+            reason = string.Empty;
+            return true;
+        }
 
         public event Action<OnlineLobbyRosterPayload> OnRosterUpdated;
         public event Action<string> OnSessionClosed;
@@ -144,6 +215,7 @@ namespace LudoVibe
                     SessionRequestTimeoutMs,
                     "Creating private room timed out. Please check your internet connection.");
                 _session = hostSession;
+                IsPublicQuickMatch = false;
                 _isShuttingDown = false;
                 SubscribeSessionEvents(_session);
 
@@ -200,6 +272,7 @@ namespace LudoVibe
                     MultiplayerService.Instance.JoinSessionByCodeAsync(cleanCode, joinOpts),
                     SessionRequestTimeoutMs,
                     "Joining private room timed out. Please check your internet connection.");
+                IsPublicQuickMatch = false;
                 _isShuttingDown = false;
                 SubscribeSessionEvents(_session);
 
@@ -231,6 +304,190 @@ namespace LudoVibe
             {
                 await LeaveRoomInternalAsync(silent: true);
                 return new RoomOperationResult(false, RoomJoinErrorKind.ConnectionError, $"Failed to join room: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Public Quick Match via Unity Multiplayer Services Quick Join + Relay.
+        /// Searches open public rooms matching player capacity &amp; wire protocol; automatically
+        /// creates an open public room if none is available right now so other players can join seamlessly.
+        /// </summary>
+        public async Task<RoomOperationResult> JoinOrCreateQuickMatchAsync(
+            int capacity,
+            string displayName,
+            int avatarIndex,
+            string tokenSkin,
+            CancellationToken ct = default)
+        {
+            int cap = Mathf.Clamp(capacity, 2, 4);
+            var authRes = await _auth.EnsureSignedInAsync();
+            if (!authRes.Succeeded)
+                return new RoomOperationResult(false, RoomJoinErrorKind.AuthFailed, authRes.FailureReason);
+
+            await LeaveRoomInternalAsync(silent: true);
+
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                var nm = MultiplayerBootstrap.EnsureNetworkManager(ValidateClientApproval);
+                MultiplayerBootstrap.SetConnectionPayload(nm, authRes.PlayerId, PublicQuickMatchPayloadToken);
+
+                string queueKey = BuildQuickMatchQueueKey(cap);
+                var sessionOpts = new SessionOptions
+                {
+                    Name = $"LUDORA_QM_{cap}P",
+                    MaxPlayers = cap,
+                    IsPrivate = false,
+                    IsLocked = false,
+                    SessionProperties = new Dictionary<string, SessionProperty>
+                    {
+                        [PropQueueKey] = new SessionProperty(queueKey, VisibilityPropertyOptions.Public, PropertyIndex.String1)
+                    },
+                    PlayerProperties = BuildPlayerProps(displayName, avatarIndex, tokenSkin, ready: true)
+                }.WithRelayNetwork();
+
+                var quickJoinOpts = new QuickJoinOptions
+                {
+                    Timeout = TimeSpan.FromSeconds(QuickJoinLookupTimeoutSeconds),
+                    CreateSession = true,
+                    Filters = new List<FilterOption>
+                    {
+                        new FilterOption(FilterField.StringIndex1, queueKey, FilterOperation.Equal),
+                        new FilterOption(FilterField.AvailableSlots, "1", FilterOperation.GreaterOrEqual)
+                    }
+                };
+
+                _session = await WithTimeoutAsync(
+                    MultiplayerService.Instance.MatchmakeSessionAsync(quickJoinOpts, sessionOpts, ct),
+                    SessionRequestTimeoutMs,
+                    "Finding an online match timed out. Please check your internet connection.",
+                    ct);
+
+                IsPublicQuickMatch = true;
+                _isShuttingDown = false;
+                SubscribeSessionEvents(_session);
+
+                if (_session.IsHost)
+                {
+                    _authority = MultiplayerBootstrap.SpawnAuthorityOnServer(nm);
+                    if (_authority == null)
+                    {
+                        await LeaveRoomInternalAsync(silent: true);
+                        return new RoomOperationResult(false, RoomJoinErrorKind.ConnectionError, "Could not start online match host.");
+                    }
+
+                    _authority.BindClientIdentity(NetworkManager.ServerClientId, authRes.PlayerId);
+                    BindServerTransportEvents(nm);
+                    RebuildHostRoster(cap, matchStarted: false, activeMatchId: string.Empty);
+                }
+                else
+                {
+                    int waitedMs = 0;
+                    while (NetworkLudoAuthorityBehaviour.ActiveInstance == null && waitedMs < 6000)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        await Task.Delay(50, ct);
+                        waitedMs += 50;
+                    }
+
+                    _authority = NetworkLudoAuthorityBehaviour.ActiveInstance;
+                    if (_authority == null)
+                    {
+                        await LeaveRoomInternalAsync(silent: true);
+                        return new RoomOperationResult(false, RoomJoinErrorKind.ConnectionError, "Connected to public room, but host did not respond in time.");
+                    }
+
+                    BindClientAuthorityEvents(_authority);
+                    SyncRosterFromSessionSnapshot();
+                }
+
+                return new RoomOperationResult(true, RoomJoinErrorKind.None, string.Empty, _session.Code);
+            }
+            catch (OperationCanceledException)
+            {
+                await LeaveRoomInternalAsync(silent: true);
+                return new RoomOperationResult(false, RoomJoinErrorKind.None, "Matchmaking cancelled.");
+            }
+            catch (SessionException ex)
+            {
+                await LeaveRoomInternalAsync(silent: true);
+                return ClassifySessionException(ex);
+            }
+            catch (Exception ex)
+            {
+                await LeaveRoomInternalAsync(silent: true);
+                return new RoomOperationResult(false, RoomJoinErrorKind.ConnectionError, $"Unable to find online match: {ex.Message}");
+            }
+        }
+
+        public async Task<RoomOperationResult> StartQuickMatchAsync(bool allowAiFill = false)
+        {
+            if (!IsHost || _session == null || _authority == null)
+                return new RoomOperationResult(false, RoomJoinErrorKind.RoomClosed, "Online host session is not active.");
+            if (_isTransitioningMatchStart)
+                return new RoomOperationResult(false, RoomJoinErrorKind.ConnectionError, "Match start already in progress.");
+
+            if (!CanStartQuickMatchNow(allowAiFill, out string gateReason))
+                return new RoomOperationResult(false, RoomJoinErrorKind.NotEnoughReadyPlayers, gateReason);
+
+            _isTransitioningMatchStart = true;
+            try
+            {
+                await _session.RefreshAsync();
+                RebuildHostRoster(_session.MaxPlayers, matchStarted: false, activeMatchId: string.Empty);
+                if (!CanStartQuickMatchNow(allowAiFill, out string recheckReason))
+                    return new RoomOperationResult(false, RoomJoinErrorKind.NotEnoughReadyPlayers, recheckReason);
+
+                var host = _session.AsHost();
+                host.IsLocked = true;
+                await host.SavePropertiesAsync();
+
+                RebuildHostRoster(_session.MaxPlayers, matchStarted: false, activeMatchId: string.Empty);
+                if (!CanStartQuickMatchNow(allowAiFill, out string finalReason))
+                {
+                    host.IsLocked = false;
+                    await host.SavePropertiesAsync();
+                    return new RoomOperationResult(false, RoomJoinErrorKind.NotEnoughReadyPlayers, finalReason);
+                }
+
+                var participants = new List<(string PlayerId, string DisplayName, int AvatarIdx)>(_roster.Seats.Count);
+                for (int i = 0; i < _roster.Seats.Count; i++)
+                {
+                    var s = _roster.Seats[i];
+                    participants.Add((s.PlayerId, s.DisplayName, s.AvatarIndex));
+                }
+
+                int totalPlayers = allowAiFill ? Mathf.Clamp(_roster.Capacity, Math.Max(2, participants.Count), 4) : participants.Count;
+                var cfg = new MatchSetupConfig
+                {
+                    Mode = GameMode.LocalMultiplayer,
+                    PlayerCount = totalPlayers,
+                    HumanColor = PlayerColor.Red,
+                    FeeIndex = 0,
+                    IsPractice = true
+                };
+
+                _authority.StartAuthoritativeMatch(cfg, participants, _roster, allowAiFill: allowAiFill);
+
+                var nm = MultiplayerBootstrap.ActiveNetworkManager;
+                if (nm != null && nm.IsServer)
+                {
+                    foreach (var cid in nm.ConnectedClientsIds)
+                    {
+                        if (cid == NetworkManager.ServerClientId) continue;
+                        if (_authority.TryGetPlayerId(cid, out string pid))
+                            _authority.IssueReconnectNonce(pid, cid, sendOverNetwork: true);
+                    }
+                }
+                return new RoomOperationResult(true);
+            }
+            catch (Exception e)
+            {
+                return new RoomOperationResult(false, RoomJoinErrorKind.ConnectionError, $"Failed to start quick match: {e.Message}");
+            }
+            finally
+            {
+                _isTransitioningMatchStart = false;
             }
         }
 
@@ -404,6 +661,7 @@ namespace LudoVibe
                 }
 
                 _authority = null;
+                IsPublicQuickMatch = false;
                 _localReconnectNonce = string.Empty;
                 _roster = new OnlineLobbyRosterPayload();
                 MultiplayerBootstrap.ShutdownNetwork();
@@ -424,7 +682,8 @@ namespace LudoVibe
                 return false;
             if (_session == null)
                 return false;
-            if (!string.IsNullOrEmpty(_session.Code) && !string.Equals(roomCode, _session.Code, StringComparison.OrdinalIgnoreCase))
+            bool matchStarted = _roster != null && _roster.MatchStarted;
+            if (!IsClientRoomCodeAuthorized(roomCode, _session.Code, _session.IsPrivate, matchStarted))
                 return false;
             // Reject hijacking an already actively connected player identity
             if (_authority != null && _authority.IsPlayerActivelyConnected(playerId, clientNetworkId))
@@ -548,6 +807,7 @@ namespace LudoVibe
         {
             if (roster == null) return;
             _roster = roster;
+            IsPublicQuickMatch = roster.IsPublicQuickMatch;
             OnRosterUpdated?.Invoke(_roster);
         }
 
@@ -638,6 +898,7 @@ namespace LudoVibe
             {
                 RoomCode = _session.Code ?? string.Empty,
                 Capacity = clampedCap,
+                IsPublicQuickMatch = IsPublicQuickMatch,
                 MatchStarted = matchStarted,
                 ActiveMatchId = activeMatchId ?? string.Empty,
                 Seats = seats

@@ -10,6 +10,13 @@ namespace LudoVibe
         Gameplay
     }
 
+    public enum MusicStyle
+    {
+        RoyalFiesta = 0,
+        FestiveRhythm = 1,
+        VelvetLounge = 2
+    }
+
     public enum SfxId
     {
         Click,
@@ -69,14 +76,17 @@ namespace LudoVibe
         private float _duckHoldTimer;
 
         private MusicTrack _currentTrack = MusicTrack.Lobby;
+        private MusicStyle _currentStyle = MusicStyle.RoyalFiesta;
         private readonly Dictionary<SfxId, AudioClip> _clips = new Dictionary<SfxId, AudioClip>();
         private readonly Dictionary<MusicTrack, AudioClip> _musicClips = new Dictionary<MusicTrack, AudioClip>();
+        private readonly List<AudioClip> _retiredMusicClips = new List<AudioClip>();
         private readonly Dictionary<SfxId, float> _lastPlayedTime = new Dictionary<SfxId, float>();
 
         public float SfxGain => sfxGain;
         public float MusicGain => musicGain;
         public bool SoundEnabled => soundEnabled;
         public MusicTrack CurrentMusicTrack => _currentTrack;
+        public MusicStyle CurrentMusicStyle => _currentStyle;
         public AudioSource SfxAudioSource => _sfxSource;
         public AudioSource AmbientAudioSource => _usingSourceA ? _musicSourceA : _musicSourceB;
 
@@ -153,6 +163,70 @@ namespace LudoVibe
         {
             _pauseTarget = paused ? 0.42f : 1f;
             UpdateMusicVolumes();
+        }
+
+        public void SetMusicStyle(MusicStyle style, bool immediate = false)
+        {
+            if (_musicSourceA == null || _musicSourceB == null)
+            {
+                _currentStyle = style;
+                return;
+            }
+            if (_currentStyle == style && _musicClips.Count == 2) return;
+            _currentStyle = style;
+
+            // Retire old clips safely (destroyed once outgoing crossfade completes so playback never cuts abruptly)
+            foreach (var oldClip in _musicClips.Values)
+            {
+                if (oldClip != null) _retiredMusicClips.Add(oldClip);
+            }
+            _musicClips.Clear();
+            BuildMusicTracks();
+
+            if (!_musicClips.TryGetValue(_currentTrack, out var newClip) || newClip == null) return;
+            var active = AmbientAudioSource;
+            if (immediate || active == null || !active.isPlaying)
+            {
+                _usingSourceA = true;
+                _musicSourceB.Stop();
+                _musicSourceB.clip = null;
+                _musicSourceB.volume = 0f;
+                _musicSourceA.clip = newClip;
+                _musicSourceA.time = 0f;
+                _musicSourceA.Play();
+                _crossfadeT = 1f;
+                UpdateMusicVolumes();
+                CleanupRetiredMusicClips();
+                return;
+            }
+
+            _usingSourceA = !_usingSourceA;
+            var incoming = _usingSourceA ? _musicSourceA : _musicSourceB;
+            incoming.clip = newClip;
+            incoming.time = 0f;
+            incoming.volume = 0f;
+            incoming.Play();
+            _crossfadeT = 0f;
+            UpdateMusicVolumes();
+        }
+
+        private void CleanupRetiredMusicClips()
+        {
+            if (_retiredMusicClips.Count == 0) return;
+            for (int i = _retiredMusicClips.Count - 1; i >= 0; i--)
+            {
+                var c = _retiredMusicClips[i];
+                if (c == null) { _retiredMusicClips.RemoveAt(i); continue; }
+                bool inUse = (_musicSourceA != null && _musicSourceA.clip == c && _musicSourceA.isPlaying) ||
+                             (_musicSourceB != null && _musicSourceB.clip == c && _musicSourceB.isPlaying);
+                if (!inUse)
+                {
+                    if (_musicSourceA != null && _musicSourceA.clip == c) _musicSourceA.clip = null;
+                    if (_musicSourceB != null && _musicSourceB.clip == c) _musicSourceB.clip = null;
+                    Destroy(c);
+                    _retiredMusicClips.RemoveAt(i);
+                }
+            }
         }
 
         public void SetMusicTrack(MusicTrack track, bool immediate = false)
@@ -259,6 +333,7 @@ namespace LudoVibe
                 {
                     outgoing.volume = 0f;
                     if (outgoing.isPlaying) outgoing.Stop();
+                    CleanupRetiredMusicClips();
                 }
                 else
                 {
@@ -270,8 +345,21 @@ namespace LudoVibe
 
         private void BuildMusicTracks()
         {
-            _musicClips[MusicTrack.Lobby] = GenerateLobbyTheme();
-            _musicClips[MusicTrack.Gameplay] = GenerateGameplayTheme();
+            switch (_currentStyle)
+            {
+                case MusicStyle.FestiveRhythm:
+                    _musicClips[MusicTrack.Lobby] = GenerateFestiveLobbyTheme();
+                    _musicClips[MusicTrack.Gameplay] = GenerateFestiveGameplayTheme();
+                    break;
+                case MusicStyle.VelvetLounge:
+                    _musicClips[MusicTrack.Lobby] = GenerateLoungeLobbyTheme();
+                    _musicClips[MusicTrack.Gameplay] = GenerateLoungeGameplayTheme();
+                    break;
+                default:
+                    _musicClips[MusicTrack.Lobby] = GenerateRoyalFiestaLobbyTheme();
+                    _musicClips[MusicTrack.Gameplay] = GenerateRoyalFiestaGameplayTheme();
+                    break;
+            }
         }
 
         private void BuildAllClips()
@@ -311,6 +399,11 @@ namespace LudoVibe
                 if (clip != null) Destroy(clip);
             }
             _musicClips.Clear();
+            foreach (var clip in _retiredMusicClips)
+            {
+                if (clip != null) Destroy(clip);
+            }
+            _retiredMusicClips.Clear();
         }
 
         // ==================== SYNTHESIS HELPERS ====================
@@ -490,141 +583,654 @@ namespace LudoVibe
             }
         }
 
-        // ==================== MUSIC COMPOSITIONS ====================
+        // ==================== STEREO MUSIC SYNTHESIS VOICES ====================
 
-        private static AudioClip GenerateLobbyTheme()
+        private static void AddStereoSample(float[] stereo, int frame, int totalFrames, float sample, float pan, bool wrapLoop)
         {
-            // Cheerful 104 BPM C-major casual boardgame groove (4 bars = 9.2308s exact loop)
-            const float bpm = 104f;
-            float eighth = 60f / bpm * 0.5f;
-            float bar = eighth * 8f;
-            int totalSamples = Mathf.RoundToInt(bar * 4f * SampleRate);
-            var data = new float[totalSamples];
-            var rng = new System.Random(707);
+            int idx = wrapLoop ? ((frame % totalFrames) + totalFrames) % totalFrames : frame;
+            if (!wrapLoop && (idx < 0 || idx >= totalFrames)) return;
+            float angle = (Mathf.Clamp(pan, -1f, 1f) + 1f) * 0.25f * Mathf.PI;
+            stereo[idx * 2]     += sample * Mathf.Cos(angle);
+            stereo[idx * 2 + 1] += sample * Mathf.Sin(angle);
+        }
 
-            // Warm electric-piano pads: C - G - Am - F
-            AddPadChord(data, bar * 0f, new[] { 60, 64, 67 }, bar, 0.14f, true);
-            AddPadChord(data, bar * 1f, new[] { 59, 62, 67 }, bar, 0.14f, true);
-            AddPadChord(data, bar * 2f, new[] { 57, 60, 64 }, bar, 0.14f, true);
-            AddPadChord(data, bar * 3f, new[] { 57, 60, 65 }, bar, 0.14f, true);
+        private static void AddStereoRhodesChord(float[] stereo, int totalFrames, float startSec, int[] midis, float durSec, float amp, float stereoSpread)
+        {
+            int start = Mathf.RoundToInt(startSec * SampleRate);
+            int len = Mathf.RoundToInt(durSec * SampleRate);
+            int atk = Mathf.Max(1, Mathf.RoundToInt(0.014f * SampleRate));
+            int rel = Mathf.Max(1, Mathf.RoundToInt(0.18f * SampleRate));
 
-            // Bouncy bassline per bar (MIDI notes: C2=36, G2=43, A2=45, F2=41, D2=38, E2=40)
-            int[] bassRoots = { 48, 43, 45, 41 };
-            int[] bassFifths = { 43, 50, 40, 48 };
-            for (int b = 0; b < 4; b++)
+            float[] phases = new float[midis.Length];
+            float[] phasesDet = new float[midis.Length];
+            float[] freqs = new float[midis.Length];
+            float[] pans = new float[midis.Length];
+            for (int n = 0; n < midis.Length; n++)
             {
-                float t0 = b * bar;
-                AddBassNote(data, t0 + eighth * 0f, bassRoots[b], eighth * 1.8f, 0.24f, true);
-                AddBassNote(data, t0 + eighth * 3f, bassFifths[b], eighth * 1.2f, 0.18f, true);
-                AddBassNote(data, t0 + eighth * 4f, bassRoots[b], eighth * 1.6f, 0.22f, true);
-                AddBassNote(data, t0 + eighth * 6f, bassFifths[b], eighth * 1.2f, 0.18f, true);
+                freqs[n] = MidiToFreq(midis[n]);
+                float frac = midis.Length > 1 ? (n / (float)(midis.Length - 1)) * 2f - 1f : 0f;
+                pans[n] = frac * stereoSpread;
             }
 
-            // Upbeat marimba melody motif across 32 eighth-note steps (0 = rest)
+            float norm = 1f / Mathf.Max(1, midis.Length);
+            for (int i = 0; i < len; i++)
+            {
+                float t = i / (float)SampleRate;
+                float env = 1f;
+                if (i < atk) env = i / (float)atk;
+                else if (i > len - rel) env = Mathf.Max(0f, (len - i) / (float)rel);
+                float bodyDecay = 0.52f + 0.48f * Mathf.Exp(-t * 1.45f);
+                float tineDecay = Mathf.Exp(-t * 15f);
+                float trem = 0.92f + 0.08f * Mathf.Sin(t * 2f * Mathf.PI * 3.6f);
+
+                for (int n = 0; n < midis.Length; n++)
+                {
+                    float f = freqs[n];
+                    phases[n] += f / SampleRate;
+                    phasesDet[n] += (f * 1.0022f) / SampleRate;
+                    float fundamental = 0.62f * Mathf.Sin(phases[n] * 6.2831853f)
+                                      + 0.24f * Mathf.Sin(phasesDet[n] * 6.2831853f)
+                                      + 0.14f * Mathf.Sin(phases[n] * 12.5663706f) * Mathf.Exp(-t * 2.5f)
+                                      + 0.12f * Mathf.Sin(phases[n] * 37.6991118f) * tineDecay;
+                    AddStereoSample(stereo, start + i, totalFrames, fundamental * amp * norm * env * bodyDecay * trem, pans[n], true);
+                }
+            }
+        }
+
+        private static void AddStereoKalimbaPluck(float[] stereo, int totalFrames, float startSec, int midi, float durSec, float amp, float pan, float brightness = 0.24f)
+        {
+            float f = MidiToFreq(midi);
+            int start = Mathf.RoundToInt(startSec * SampleRate);
+            int len = Mathf.RoundToInt(durSec * SampleRate);
+            int atk = Mathf.Max(1, Mathf.RoundToInt(0.003f * SampleRate));
+            float p1 = 0f, p2 = 0f, p3 = 0f, p5 = 0f;
+            float decayRate = 4.6f / Mathf.Max(0.14f, durSec);
+
+            for (int i = 0; i < len; i++)
+            {
+                float t = i / (float)SampleRate;
+                float env = (i < atk ? i / (float)atk : 1f) * Mathf.Exp(-t * decayRate);
+                float knock = Mathf.Exp(-t * 42f);
+                p1 += f / SampleRate;
+                p2 += (f * 2f) / SampleRate;
+                p3 += (f * 3f) / SampleRate;
+                p5 += (f * 5.02f) / SampleRate;
+
+                float sample = Mathf.Sin(p1 * 6.2831853f) * 0.72f
+                             + Mathf.Sin(p2 * 6.2831853f) * brightness * Mathf.Exp(-t * 4.5f)
+                             + Mathf.Sin(p3 * 6.2831853f) * (brightness * 0.55f) * Mathf.Exp(-t * 9f)
+                             + Mathf.Sin(p5 * 6.2831853f) * 0.14f * knock;
+                AddStereoSample(stereo, start + i, totalFrames, sample * amp * env, pan, true);
+            }
+        }
+
+        private static void AddStereoBellSparkle(float[] stereo, int totalFrames, float startSec, int midi, float durSec, float amp, float pan)
+        {
+            float f = MidiToFreq(midi);
+            int start = Mathf.RoundToInt(startSec * SampleRate);
+            int len = Mathf.RoundToInt(durSec * SampleRate);
+            int atk = Mathf.Max(1, Mathf.RoundToInt(0.002f * SampleRate));
+            float p1 = 0f, p2 = 0f, p4 = 0f;
+
+            for (int i = 0; i < len; i++)
+            {
+                float t = i / (float)SampleRate;
+                float env = (i < atk ? i / (float)atk : 1f) * Mathf.Exp(-t * (5.2f / Mathf.Max(0.15f, durSec)));
+                p1 += f / SampleRate;
+                p2 += (f * 2.001f) / SampleRate;
+                p4 += (f * 4.01f) / SampleRate;
+                float s = Mathf.Sin(p1 * 6.2831853f) * 0.68f
+                        + Mathf.Sin(p2 * 6.2831853f) * 0.24f * Mathf.Exp(-t * 7f)
+                        + Mathf.Sin(p4 * 6.2831853f) * 0.12f * Mathf.Exp(-t * 16f);
+                AddStereoSample(stereo, start + i, totalFrames, s * amp * env, pan, true);
+            }
+        }
+
+        private static void AddStereoWarmBass(float[] stereo, int totalFrames, float startSec, int midi, float durSec, float amp)
+        {
+            float f = MidiToFreq(midi);
+            int start = Mathf.RoundToInt(startSec * SampleRate);
+            int len = Mathf.RoundToInt(durSec * SampleRate);
+            int atk = Mathf.Max(1, Mathf.RoundToInt(0.006f * SampleRate));
+            float p1 = 0f, p2 = 0f, p3 = 0f;
+
+            for (int i = 0; i < len; i++)
+            {
+                float t = i / (float)SampleRate;
+                float tail = Mathf.Clamp01((len - i) / (0.025f * SampleRate));
+                float env = (i < atk ? i / (float)atk : 1f) * (0.45f + 0.55f * Mathf.Exp(-t * 4.2f)) * tail;
+                p1 += f / SampleRate;
+                p2 += (f * 2f) / SampleRate;
+                p3 += (f * 3f) / SampleRate;
+                float s = Mathf.Sin(p1 * 6.2831853f) * 0.78f
+                        + Mathf.Sin(p2 * 6.2831853f) * 0.28f * Mathf.Exp(-t * 6.5f)
+                        + Mathf.Sin(p3 * 6.2831853f) * 0.08f * Mathf.Exp(-t * 14f);
+                AddStereoSample(stereo, start + i, totalFrames, s * amp * env, 0f, true);
+            }
+        }
+
+        private static void AddStereoKick(float[] stereo, int totalFrames, float startSec, float amp)
+        {
+            int start = Mathf.RoundToInt(startSec * SampleRate);
+            int len = Mathf.RoundToInt(0.11f * SampleRate);
+            float phase = 0f;
+            for (int i = 0; i < len; i++)
+            {
+                float u = i / (float)len;
+                float freq = Mathf.Lerp(132f, 46f, Mathf.Pow(u, 0.42f));
+                phase += freq / SampleRate;
+                float env = Mathf.Sin(Mathf.Min(1f, i / (0.0025f * SampleRate)) * Mathf.PI * 0.5f) * Mathf.Pow(1f - u, 1.65f);
+                AddStereoSample(stereo, start + i, totalFrames, Mathf.Sin(phase * 6.2831853f) * amp * env, 0f, true);
+            }
+        }
+
+        private static void AddStereoHandDrum(float[] stereo, int totalFrames, float startSec, float startHz, float endHz, float amp, float pan)
+        {
+            int start = Mathf.RoundToInt(startSec * SampleRate);
+            int len = Mathf.RoundToInt(0.125f * SampleRate);
+            float p1 = 0f, p2 = 0f;
+            for (int i = 0; i < len; i++)
+            {
+                float u = i / (float)len;
+                float f = Mathf.Lerp(startHz, endHz, Mathf.Pow(u, 0.5f));
+                p1 += f / SampleRate;
+                p2 += (f * 1.58f) / SampleRate;
+                float env = Mathf.Sin(Mathf.Min(1f, i / (0.003f * SampleRate)) * Mathf.PI * 0.5f) * Mathf.Pow(1f - u, 2.0f);
+                float s = Mathf.Sin(p1 * 6.2831853f) * 0.74f + Mathf.Sin(p2 * 6.2831853f) * 0.28f * Mathf.Exp(-u * 6f);
+                AddStereoSample(stereo, start + i, totalFrames, s * amp * env, pan, true);
+            }
+        }
+
+        private static void AddStereoClave(float[] stereo, int totalFrames, float startSec, float amp, float pan)
+        {
+            int start = Mathf.RoundToInt(startSec * SampleRate);
+            int len = Mathf.RoundToInt(0.036f * SampleRate);
+            float p1 = 0f, p2 = 0f;
+            for (int i = 0; i < len; i++)
+            {
+                float u = i / (float)len;
+                p1 += Mathf.Lerp(1180f, 760f, u) / SampleRate;
+                p2 += Mathf.Lerp(2120f, 1480f, u) / SampleRate;
+                float env = Mathf.Pow(1f - u, 2.4f);
+                float s = Mathf.Sin(p1 * 6.2831853f) * 0.68f + Mathf.Sin(p2 * 6.2831853f) * 0.32f;
+                AddStereoSample(stereo, start + i, totalFrames, s * amp * env, pan, true);
+            }
+        }
+
+        private static void AddStereoShaker(float[] stereo, int totalFrames, float startSec, float amp, float pan, System.Random rng)
+        {
+            int start = Mathf.RoundToInt(startSec * SampleRate);
+            int len = Mathf.RoundToInt(0.028f * SampleRate);
+            float prev = 0f;
+            for (int i = 0; i < len; i++)
+            {
+                float u = i / (float)len;
+                float w = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float hp = (w - prev) * 0.5f;
+                prev = w;
+                float env = Mathf.Sin(u * Mathf.PI) * Mathf.Pow(1f - u, 1.3f);
+                AddStereoSample(stereo, start + i, totalFrames, hp * amp * env, pan, true);
+            }
+        }
+
+        private static void ApplyWrapStereoDelay(float[] stereo, int totalFrames, float delaySecL, float delaySecR, float wetMix)
+        {
+            int dL = Mathf.Max(1, Mathf.RoundToInt(delaySecL * SampleRate)) % totalFrames;
+            int dR = Mathf.Max(1, Mathf.RoundToInt(delaySecR * SampleRate)) % totalFrames;
+            var dry = new float[stereo.Length];
+            Array.Copy(stereo, dry, stereo.Length);
+
+            // Warm damped echo taps wrapped seamlessly around the loop boundary (zero clicks!)
+            float lpL = 0f, lpR = 0f;
+            for (int i = 0; i < totalFrames; i++)
+            {
+                int srcL = (i - dL + totalFrames) % totalFrames;
+                int srcR = (i - dR + totalFrames) % totalFrames;
+                lpL = lpL * 0.65f + dry[srcL * 2 + 1] * 0.35f; // cross-feed R -> L
+                lpR = lpR * 0.65f + dry[srcR * 2] * 0.35f;     // cross-feed L -> R
+                stereo[i * 2]     += lpL * wetMix;
+                stereo[i * 2 + 1] += lpR * wetMix;
+            }
+        }
+
+        private static AudioClip FinalizeStereoMusicClip(string name, float[] stereo, int totalFrames, float targetPeak)
+        {
+            float peak = 0.0001f;
+            for (int i = 0; i < stereo.Length; i++)
+            {
+                float x = stereo[i];
+                float soft = x / (1f + 0.30f * Mathf.Abs(x));
+                stereo[i] = soft;
+                float a = Mathf.Abs(soft);
+                if (a > peak) peak = a;
+            }
+            float gain = Mathf.Min(1.5f, targetPeak / peak);
+            for (int i = 0; i < stereo.Length; i++)
+                stereo[i] = Mathf.Clamp(stereo[i] * gain, -0.94f, 0.94f);
+
+            // Seamless 5ms stereo loop-edge splice guard
+            int splice = Mathf.Min(totalFrames / 8, Mathf.RoundToInt(0.005f * SampleRate));
+            for (int i = 0; i < splice; i++)
+            {
+                float w = i / (float)splice;
+                int tail = totalFrames - 1 - i;
+                for (int ch = 0; ch < 2; ch++)
+                {
+                    float a = stereo[i * 2 + ch];
+                    float b = stereo[tail * 2 + ch];
+                    float avg = 0.5f * (a + b);
+                    stereo[i * 2 + ch] = Mathf.Lerp(avg, a, w);
+                    stereo[tail * 2 + ch] = Mathf.Lerp(avg, b, w);
+                }
+            }
+
+            var clip = AudioClip.Create(name, totalFrames, 2, SampleRate, false);
+            clip.SetData(stereo, 0);
+            return clip;
+        }
+
+        // ==================== NEW STEREO MUSIC COMPOSITIONS ====================
+
+        /// <summary>
+        /// Style 1 (Default): Royal Fiesta — Lobby (108 BPM, F Major, 8-bar stereo groove, 17.78s).
+        /// Warm Rhodes chords + cheerful kalimba hook + sparkling Section-B celesta + hand-drum groove.
+        /// </summary>
+        private static AudioClip GenerateRoyalFiestaLobbyTheme()
+        {
+            const float bpm = 108f;
+            float eighth = 60f / bpm * 0.5f;
+            float bar = eighth * 8f;
+            int totalFrames = Mathf.RoundToInt(bar * 8f * SampleRate);
+            var stereo = new float[totalFrames * 2];
+            var rng = new System.Random(1081);
+
+            int[][] chords =
+            {
+                new[] { 53, 57, 60, 64 }, // Fmaj7
+                new[] { 50, 57, 60, 65 }, // Dm7
+                new[] { 46, 53, 57, 62 }, // Bbmaj7
+                new[] { 48, 53, 55, 62 }, // C9sus4
+                new[] { 55, 58, 62, 65 }, // Gm7
+                new[] { 57, 60, 64, 67 }, // Am7
+                new[] { 46, 53, 58, 62 }, // Bbmaj7
+                new[] { 48, 55, 58, 64 }  // C7add9
+            };
+            int[] bassRoots  = { 41, 38, 46, 48, 43, 45, 46, 48 };
+            int[] bassFifths = { 48, 45, 41, 43, 50, 40, 41, 43 };
+
+            for (int b = 0; b < 8; b++)
+            {
+                float t0 = b * bar;
+                AddStereoRhodesChord(stereo, totalFrames, t0, chords[b], bar * 0.96f, 0.21f, 0.52f);
+
+                // Warm syncopated royal bassline
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 0f, bassRoots[b], eighth * 1.9f, 0.28f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 3f, bassFifths[b], eighth * 1.1f, 0.20f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 4f, bassRoots[b], eighth * 1.5f, 0.24f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 6.5f, bassFifths[b], eighth * 1.2f, 0.19f);
+
+                // Hand-drum & shaker groove (livelier in bars 4..7)
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 0f, 0.22f);
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 4f, 0.19f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 2f, 250f, 165f, 0.14f, -0.35f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 5f, 340f, 235f, 0.12f, 0.35f);
+                AddStereoClave(stereo, totalFrames, t0 + eighth * 6f, 0.09f, 0.28f);
+                if (b >= 4)
+                    AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 7f, 390f, 270f, 0.10f, -0.25f);
+
+                for (int e = 0; e < 8; e++)
+                    AddStereoShaker(stereo, totalFrames, t0 + eighth * e, (e % 2 == 1) ? 0.055f : 0.025f, (e % 2 == 0) ? -0.4f : 0.4f, rng);
+            }
+
+            // Catchy 8-bar kalimba lead melody (64 eighth-note steps)
             int[] melody =
             {
-                76, 0, 79, 81,  79, 0, 76, 74,   // Bar 1 (C): E5 - G5 A5 G5 - E5 D5
-                72, 0, 74, 79,  79, 0, 83, 81,   // Bar 2 (G): C5 - D5 G5 G5 - B5 A5
-                79, 0, 76, 81,  79, 0, 76, 72,   // Bar 3 (Am): G5 - E5 A5 G5 - E5 C5
-                77, 76, 74, 72, 74, 0, 79, 0     // Bar 4 (F): F5 E5 D5 C5 D5 - G5 -
+                77, 0, 81, 84,  81, 0, 79, 77,   // Bar 1 (Fmaj7): F5 - A5 C6 A5 - G5 F5
+                74, 0, 77, 81,  79, 0, 77, 0,    // Bar 2 (Dm7)
+                74, 0, 77, 79,  81, 0, 79, 77,   // Bar 3 (Bbmaj7)
+                79, 0, 81, 79,  76, 0, 72, 0,    // Bar 4 (C9sus4)
+                79, 0, 82, 86,  84, 0, 82, 81,   // Bar 5 (Gm7) — Section B lift!
+                81, 0, 84, 88,  84, 0, 81, 79,   // Bar 6 (Am7)
+                77, 79, 81, 82, 84, 0, 81, 77,   // Bar 7 (Bbmaj7)
+                79, 0, 84, 81,  79, 0, 76, 0     // Bar 8 (C7 turnaround)
             };
             for (int s = 0; s < melody.Length; s++)
             {
                 if (melody[s] <= 0) continue;
-                AddMarimbaNote(data, s * eighth, melody[s], eighth * 1.9f, 0.22f, true);
+                float pan = (s % 4 < 2) ? -0.22f : 0.22f;
+                AddStereoKalimbaPluck(stereo, totalFrames, s * eighth, melody[s], eighth * 2.1f, 0.24f, pan, 0.28f);
+                // Add celesta harmony shimmer in Section B
+                if (s >= 32 && (s % 4 == 0 || s % 4 == 2))
+                    AddStereoBellSparkle(stereo, totalFrames, s * eighth, melody[s] + 12, eighth * 2.4f, 0.085f, -pan * 1.4f);
             }
 
-            // Soft percussion groove
-            for (int b = 0; b < 4; b++)
-            {
-                float t0 = b * bar;
-                AddSoftKick(data, t0 + eighth * 0f, 0.22f, true);
-                AddSoftRim(data,  t0 + eighth * 2f, 0.11f, true);
-                AddSoftKick(data, t0 + eighth * 4f, 0.20f, true);
-                AddSoftKick(data, t0 + eighth * 5f, 0.12f, true);
-                AddSoftRim(data,  t0 + eighth * 6f, 0.11f, true);
-                for (int e = 0; e < 8; e++)
-                    AddShaker(data, t0 + eighth * e, (e % 2 == 1) ? 0.055f : 0.025f, rng, true);
-            }
-
-            SoftLimitAndNormalize(data, 0.62f);
-            // Tiny 4ms seamless splice guard at exact loop edge
-            int splice = Mathf.RoundToInt(0.004f * SampleRate);
-            for (int i = 0; i < splice; i++)
-            {
-                float w = i / (float)splice;
-                float avg = 0.5f * (data[i] + data[totalSamples - 1 - i]);
-                data[i] = Mathf.Lerp(avg, data[i], w);
-                data[totalSamples - 1 - i] = Mathf.Lerp(avg, data[totalSamples - 1 - i], w);
-            }
-
-            var clip = AudioClip.Create("Music_Lobby_104BPM", totalSamples, 1, SampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
+            ApplyWrapStereoDelay(stereo, totalFrames, eighth * 1.5f, eighth * 1.0f, 0.16f);
+            return FinalizeStereoMusicClip("Music_RoyalFiesta_Lobby_108BPM", stereo, totalFrames, 0.64f);
         }
 
-        private static AudioClip GenerateGameplayTheme()
+        /// <summary>
+        /// Style 1 (Default): Royal Fiesta — Gameplay (116 BPM, D Major, 8-bar stereo groove, 16.55s).
+        /// </summary>
+        private static AudioClip GenerateRoyalFiestaGameplayTheme()
         {
-            // Energetic yet warm 112 BPM Am - F - C - G gameplay marimba groove (4 bars = 8.5714s)
-            const float bpm = 112f;
+            const float bpm = 116f;
             float eighth = 60f / bpm * 0.5f;
             float bar = eighth * 8f;
-            int totalSamples = Mathf.RoundToInt(bar * 4f * SampleRate);
-            var data = new float[totalSamples];
-            var rng = new System.Random(909);
+            int totalFrames = Mathf.RoundToInt(bar * 8f * SampleRate);
+            var stereo = new float[totalFrames * 2];
+            var rng = new System.Random(1162);
 
-            // Airy harmonic pads
-            AddPadChord(data, bar * 0f, new[] { 57, 60, 64, 67 }, bar, 0.12f, true); // Am7
-            AddPadChord(data, bar * 1f, new[] { 57, 60, 64, 65 }, bar, 0.12f, true); // Fmaj7
-            AddPadChord(data, bar * 2f, new[] { 55, 60, 64, 67 }, bar, 0.12f, true); // C
-            AddPadChord(data, bar * 3f, new[] { 55, 59, 62, 64 }, bar, 0.12f, true); // G6
+            int[][] chords =
+            {
+                new[] { 50, 54, 57, 61 }, // Dmaj7
+                new[] { 49, 57, 61, 64 }, // A/C#
+                new[] { 47, 54, 57, 62 }, // Bm7
+                new[] { 43, 50, 54, 59 }, // Gmaj7
+                new[] { 52, 55, 59, 62 }, // Em7
+                new[] { 54, 57, 61, 64 }, // F#m7
+                new[] { 43, 50, 55, 59 }, // Gmaj7
+                new[] { 45, 52, 55, 61 }  // A9sus4
+            };
+            int[] bassRoots  = { 38, 45, 47, 43, 40, 42, 43, 45 };
+            int[] bassFifths = { 45, 40, 42, 50, 47, 49, 50, 40 };
 
-            // Playful driving marimba arpeggio pattern per bar
             int[][] arpBars =
             {
-                new[] { 69, 72, 76, 79, 76, 72, 79, 76 }, // Am
-                new[] { 65, 69, 72, 76, 72, 69, 76, 72 }, // F
-                new[] { 72, 76, 79, 84, 79, 76, 79, 72 }, // C
-                new[] { 67, 71, 74, 76, 74, 71, 74, 79 }  // G
+                new[] { 74, 78, 81, 86, 81, 78, 81, 74 }, // D
+                new[] { 73, 76, 81, 85, 81, 76, 81, 73 }, // A
+                new[] { 71, 74, 78, 83, 78, 74, 78, 71 }, // Bm
+                new[] { 67, 71, 74, 79, 74, 71, 74, 78 }, // G
+                new[] { 76, 79, 83, 86, 83, 79, 83, 76 }, // Em
+                new[] { 73, 78, 81, 85, 81, 78, 81, 73 }, // F#m
+                new[] { 71, 74, 79, 83, 79, 74, 79, 78 }, // G
+                new[] { 73, 76, 79, 85, 81, 76, 79, 76 }  // A7
             };
-            int[] bassRoots = { 45, 41, 48, 43 };
-            int[] bassFifths = { 40, 48, 43, 50 };
 
-            for (int b = 0; b < 4; b++)
+            for (int b = 0; b < 8; b++)
             {
                 float t0 = b * bar;
+                AddStereoRhodesChord(stereo, totalFrames, t0, chords[b], bar * 0.94f, 0.16f, 0.56f);
+
                 for (int e = 0; e < 8; e++)
                 {
-                    float vel = (e == 0 || e == 3 || e == 6) ? 0.19f : 0.13f;
-                    AddMarimbaNote(data, t0 + e * eighth, arpBars[b][e], eighth * 1.6f, vel, true);
-                    AddShaker(data, t0 + e * eighth, (e % 2 == 1) ? 0.055f : 0.025f, rng, true);
+                    float vel = (e == 0 || e == 3 || e == 6) ? 0.20f : 0.13f;
+                    float pan = (e % 2 == 0) ? -0.32f : 0.32f;
+                    AddStereoKalimbaPluck(stereo, totalFrames, t0 + e * eighth, arpBars[b][e], eighth * 1.65f, vel, pan, 0.30f);
+                    AddStereoShaker(stereo, totalFrames, t0 + e * eighth, (e % 2 == 1) ? 0.055f : 0.025f, -pan, rng);
                 }
 
-                AddBassNote(data, t0 + eighth * 0f, bassRoots[b], eighth * 1.5f, 0.23f, true);
-                AddBassNote(data, t0 + eighth * 2f, bassRoots[b] + 12, eighth * 0.9f, 0.15f, true);
-                AddBassNote(data, t0 + eighth * 4f, bassFifths[b], eighth * 1.5f, 0.21f, true);
-                AddBassNote(data, t0 + eighth * 6f, bassRoots[b], eighth * 1.2f, 0.19f, true);
+                // Bright playable melody accent notes in bars 4..7
+                if (b >= 4)
+                {
+                    AddStereoBellSparkle(stereo, totalFrames, t0 + eighth * 0f, arpBars[b][3], eighth * 2.1f, 0.11f, 0.25f);
+                    AddStereoBellSparkle(stereo, totalFrames, t0 + eighth * 4f, arpBars[b][2], eighth * 1.8f, 0.09f, -0.25f);
+                }
 
-                AddSoftKick(data, t0 + eighth * 0f, 0.23f, true);
-                AddSoftRim(data,  t0 + eighth * 2f, 0.12f, true);
-                AddSoftKick(data, t0 + eighth * 4f, 0.22f, true);
-                AddSoftRim(data,  t0 + eighth * 6f, 0.12f, true);
-                AddSoftRim(data,  t0 + eighth * 7f, 0.07f, true);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 0f, bassRoots[b], eighth * 1.6f, 0.26f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 2.5f, bassRoots[b] + 12, eighth * 0.9f, 0.15f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 4f, bassFifths[b], eighth * 1.5f, 0.22f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 6f, bassRoots[b], eighth * 1.2f, 0.20f);
+
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 0f, 0.24f);
+                AddStereoClave(stereo, totalFrames, t0 + eighth * 2f, 0.11f, -0.3f);
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 4f, 0.22f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 5.5f, 320f, 210f, 0.11f, 0.35f);
+                AddStereoClave(stereo, totalFrames, t0 + eighth * 6f, 0.11f, 0.3f);
             }
 
-            SoftLimitAndNormalize(data, 0.60f);
-            int splice = Mathf.RoundToInt(0.004f * SampleRate);
-            for (int i = 0; i < splice; i++)
+            ApplyWrapStereoDelay(stereo, totalFrames, eighth * 1.5f, eighth * 1.0f, 0.14f);
+            return FinalizeStereoMusicClip("Music_RoyalFiesta_Gameplay_116BPM", stereo, totalFrames, 0.62f);
+        }
+
+        /// <summary>
+        /// Style 2: Festive Rhythm — Lobby (104 BPM, G Major / Mixolydian, 8-bar stereo festive groove, 18.46s).
+        /// </summary>
+        private static AudioClip GenerateFestiveLobbyTheme()
+        {
+            const float bpm = 104f;
+            float eighth = 60f / bpm * 0.5f;
+            float bar = eighth * 8f;
+            int totalFrames = Mathf.RoundToInt(bar * 8f * SampleRate);
+            var stereo = new float[totalFrames * 2];
+            var rng = new System.Random(2041);
+
+            int[][] chords =
             {
-                float w = i / (float)splice;
-                float avg = 0.5f * (data[i] + data[totalSamples - 1 - i]);
-                data[i] = Mathf.Lerp(avg, data[i], w);
-                data[totalSamples - 1 - i] = Mathf.Lerp(avg, data[totalSamples - 1 - i], w);
+                new[] { 55, 59, 62, 67 }, // G
+                new[] { 55, 60, 62, 67 }, // Gsus4
+                new[] { 53, 57, 60, 65 }, // F
+                new[] { 55, 59, 62, 67 }, // G
+                new[] { 52, 55, 59, 64 }, // Em
+                new[] { 50, 55, 57, 62 }, // Dsus4
+                new[] { 53, 57, 60, 65 }, // F
+                new[] { 50, 54, 57, 62 }  // D
+            };
+            int[] bassRoots = { 43, 43, 41, 43, 40, 38, 41, 38 };
+
+            for (int b = 0; b < 8; b++)
+            {
+                float t0 = b * bar;
+                AddStereoRhodesChord(stereo, totalFrames, t0, chords[b], bar * 0.96f, 0.18f, 0.60f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 0f, bassRoots[b], eighth * 2.5f, 0.26f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 4f, bassRoots[b] + 7, eighth * 1.8f, 0.21f);
+
+                // Bouncy dholak-inspired hand drum groove
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 0f, 155f, 82f, 0.24f, -0.15f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 1.5f, 360f, 250f, 0.14f, 0.35f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 3f, 165f, 88f, 0.21f, -0.15f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 4f, 410f, 290f, 0.16f, 0.32f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 6f, 155f, 82f, 0.22f, -0.15f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 7f, 380f, 265f, 0.13f, 0.38f);
+
+                for (int e = 0; e < 8; e++)
+                    AddStereoShaker(stereo, totalFrames, t0 + eighth * e, 0.042f, (e % 2 == 0) ? -0.45f : 0.45f, rng);
             }
 
-            var clip = AudioClip.Create("Music_Gameplay_112BPM", totalSamples, 1, SampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
+            // Bright festive santoor/kalimba melody
+            int[] melody =
+            {
+                79, 81, 83, 0,  86, 83, 81, 79,
+                79, 81, 84, 83, 81, 0,  79, 0,
+                77, 79, 81, 0,  84, 81, 79, 77,
+                79, 0,  83, 81, 79, 0,  74, 0,
+                83, 86, 88, 0,  86, 83, 81, 79,
+                81, 83, 86, 0,  83, 81, 79, 0,
+                81, 84, 86, 84, 81, 79, 77, 79,
+                81, 0,  86, 83, 81, 0,  79, 0
+            };
+            for (int s = 0; s < melody.Length; s++)
+            {
+                if (melody[s] <= 0) continue;
+                float pan = (s % 2 == 0) ? -0.25f : 0.25f;
+                AddStereoKalimbaPluck(stereo, totalFrames, s * eighth, melody[s], eighth * 1.9f, 0.23f, pan, 0.36f);
+                if (s % 4 == 0)
+                    AddStereoBellSparkle(stereo, totalFrames, s * eighth, melody[s] + 12, eighth * 2.0f, 0.08f, -pan);
+            }
+
+            ApplyWrapStereoDelay(stereo, totalFrames, eighth * 1.5f, eighth * 0.75f, 0.18f);
+            return FinalizeStereoMusicClip("Music_FestiveRhythm_Lobby_104BPM", stereo, totalFrames, 0.64f);
+        }
+
+        /// <summary>
+        /// Style 2: Festive Rhythm — Gameplay (118 BPM, G Major energetic groove, 8 bars, 16.27s).
+        /// </summary>
+        private static AudioClip GenerateFestiveGameplayTheme()
+        {
+            const float bpm = 118f;
+            float eighth = 60f / bpm * 0.5f;
+            float bar = eighth * 8f;
+            int totalFrames = Mathf.RoundToInt(bar * 8f * SampleRate);
+            var stereo = new float[totalFrames * 2];
+            var rng = new System.Random(2182);
+
+            int[][] chords =
+            {
+                new[] { 55, 59, 62 },
+                new[] { 53, 57, 60 },
+                new[] { 52, 55, 59 },
+                new[] { 50, 54, 57 },
+                new[] { 55, 59, 62 },
+                new[] { 57, 60, 64 },
+                new[] { 53, 57, 60 },
+                new[] { 50, 54, 57 }
+            };
+            int[] roots = { 43, 41, 40, 38, 43, 45, 41, 38 };
+            int[][] arps =
+            {
+                new[] { 79, 83, 86, 83, 79, 81, 83, 79 },
+                new[] { 77, 81, 84, 81, 77, 79, 81, 77 },
+                new[] { 76, 79, 83, 79, 76, 79, 81, 79 },
+                new[] { 74, 78, 81, 78, 74, 76, 78, 81 },
+                new[] { 79, 83, 86, 91, 86, 83, 81, 79 },
+                new[] { 81, 84, 88, 84, 81, 79, 81, 84 },
+                new[] { 77, 81, 84, 89, 84, 81, 79, 77 },
+                new[] { 74, 78, 81, 86, 81, 78, 76, 74 }
+            };
+
+            for (int b = 0; b < 8; b++)
+            {
+                float t0 = b * bar;
+                AddStereoRhodesChord(stereo, totalFrames, t0, chords[b], bar * 0.92f, 0.14f, 0.50f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 0f, roots[b], eighth * 1.5f, 0.25f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 3f, roots[b] + 7, eighth * 1.1f, 0.20f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 5f, roots[b], eighth * 1.4f, 0.22f);
+
+                for (int e = 0; e < 8; e++)
+                {
+                    AddStereoKalimbaPluck(stereo, totalFrames, t0 + e * eighth, arps[b][e], eighth * 1.5f, (e % 3 == 0) ? 0.21f : 0.14f, (e % 2 == 0) ? -0.35f : 0.35f, 0.35f);
+                    AddStereoShaker(stereo, totalFrames, t0 + e * eighth, (e % 2 == 1) ? 0.055f : 0.025f, (e % 2 == 0) ? 0.4f : -0.4f, rng);
+                }
+
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 0f, 0.23f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 2f, 350f, 240f, 0.15f, -0.32f);
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 3.5f, 0.17f);
+                AddStereoHandDrum(stereo, totalFrames, t0 + eighth * 5f, 410f, 285f, 0.15f, 0.32f);
+                AddStereoClave(stereo, totalFrames, t0 + eighth * 6f, 0.12f, 0.25f);
+            }
+
+            ApplyWrapStereoDelay(stereo, totalFrames, eighth * 1.5f, eighth * 1.0f, 0.15f);
+            return FinalizeStereoMusicClip("Music_FestiveRhythm_Gameplay_118BPM", stereo, totalFrames, 0.62f);
+        }
+
+        /// <summary>
+        /// Style 3: Velvet Lounge — Lobby (92 BPM, Eb Major chill smooth groove, 8 bars, 20.87s).
+        /// </summary>
+        private static AudioClip GenerateLoungeLobbyTheme()
+        {
+            const float bpm = 92f;
+            float eighth = 60f / bpm * 0.5f;
+            float bar = eighth * 8f;
+            int totalFrames = Mathf.RoundToInt(bar * 8f * SampleRate);
+            var stereo = new float[totalFrames * 2];
+            var rng = new System.Random(3092);
+
+            int[][] chords =
+            {
+                new[] { 51, 55, 58, 62 }, // Ebmaj7
+                new[] { 48, 55, 58, 62 }, // Cm9
+                new[] { 53, 56, 60, 63 }, // Fm7
+                new[] { 46, 53, 56, 60 }, // Bb9sus4
+                new[] { 51, 55, 58, 65 }, // Ebadd9
+                new[] { 55, 58, 62, 65 }, // Gm7
+                new[] { 56, 60, 63, 67 }, // Abmaj7
+                new[] { 46, 53, 58, 62 }  // Bb6
+            };
+            int[] roots = { 39, 36, 41, 46, 39, 43, 44, 46 };
+
+            for (int b = 0; b < 8; b++)
+            {
+                float t0 = b * bar;
+                AddStereoRhodesChord(stereo, totalFrames, t0, chords[b], bar * 0.98f, 0.25f, 0.68f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 0f, roots[b], eighth * 3.2f, 0.26f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 4.5f, roots[b] + 7, eighth * 2.2f, 0.19f);
+
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 0f, 0.18f);
+                AddStereoClave(stereo, totalFrames, t0 + eighth * 2f, 0.08f, -0.35f);
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 5f, 0.15f);
+                AddStereoClave(stereo, totalFrames, t0 + eighth * 6f, 0.08f, 0.35f);
+                for (int e = 0; e < 8; e++)
+                    AddStereoShaker(stereo, totalFrames, t0 + eighth * e, (e % 2 == 1) ? 0.040f : 0.018f, (e % 2 == 0) ? -0.35f : 0.35f, rng);
+            }
+
+            int[] melody =
+            {
+                79, 0, 77, 75,  74, 0, 0, 0,
+                72, 0, 74, 75,  79, 0, 0, 0,
+                77, 0, 75, 74,  72, 0, 70, 0,
+                74, 0, 75, 77,  75, 0, 0, 0,
+                82, 0, 79, 77,  75, 0, 74, 0,
+                77, 0, 79, 82,  79, 0, 0, 0,
+                80, 0, 79, 77,  75, 0, 74, 72,
+                74, 0, 77, 75,  74, 0, 0, 0
+            };
+            for (int s = 0; s < melody.Length; s++)
+            {
+                if (melody[s] <= 0) continue;
+                AddStereoBellSparkle(stereo, totalFrames, s * eighth, melody[s], eighth * 3.0f, 0.18f, (s % 4 < 2) ? -0.25f : 0.25f);
+            }
+
+            ApplyWrapStereoDelay(stereo, totalFrames, eighth * 1.5f, eighth * 1.0f, 0.20f);
+            return FinalizeStereoMusicClip("Music_VelvetLounge_Lobby_92BPM", stereo, totalFrames, 0.60f);
+        }
+
+        /// <summary>
+        /// Style 3: Velvet Lounge — Gameplay (102 BPM, C Major warm focused groove, 8 bars, 18.82s).
+        /// </summary>
+        private static AudioClip GenerateLoungeGameplayTheme()
+        {
+            const float bpm = 102f;
+            float eighth = 60f / bpm * 0.5f;
+            float bar = eighth * 8f;
+            int totalFrames = Mathf.RoundToInt(bar * 8f * SampleRate);
+            var stereo = new float[totalFrames * 2];
+            var rng = new System.Random(3102);
+
+            int[][] chords =
+            {
+                new[] { 48, 55, 59, 64 }, // Cmaj7
+                new[] { 45, 52, 55, 60 }, // Am7
+                new[] { 50, 53, 57, 60 }, // Dm7
+                new[] { 43, 50, 53, 59 }, // G7
+                new[] { 52, 55, 59, 62 }, // Em7
+                new[] { 45, 52, 57, 60 }, // Am7
+                new[] { 53, 57, 60, 64 }, // Fmaj7
+                new[] { 43, 50, 55, 59 }  // G6
+            };
+            int[] roots = { 36, 45, 38, 43, 40, 45, 41, 43 };
+            int[][] motifs =
+            {
+                new[] { 72, 76, 79, 83, 79, 76, 79, 72 },
+                new[] { 72, 76, 79, 81, 79, 76, 72, 76 },
+                new[] { 74, 77, 81, 84, 81, 77, 74, 77 },
+                new[] { 71, 74, 79, 83, 79, 74, 77, 74 },
+                new[] { 76, 79, 83, 86, 83, 79, 76, 79 },
+                new[] { 72, 76, 81, 84, 81, 76, 72, 76 },
+                new[] { 72, 77, 81, 84, 81, 77, 76, 72 },
+                new[] { 74, 79, 83, 86, 83, 79, 74, 79 }
+            };
+
+            for (int b = 0; b < 8; b++)
+            {
+                float t0 = b * bar;
+                AddStereoRhodesChord(stereo, totalFrames, t0, chords[b], bar * 0.96f, 0.20f, 0.62f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 0f, roots[b], eighth * 2.5f, 0.25f);
+                AddStereoWarmBass(stereo, totalFrames, t0 + eighth * 4f, roots[b] + 7, eighth * 2.0f, 0.20f);
+
+                for (int e = 0; e < 8; e++)
+                {
+                    if (e % 2 == 0 || e == 3 || e == 7)
+                        AddStereoKalimbaPluck(stereo, totalFrames, t0 + e * eighth, motifs[b][e], eighth * 2.0f, 0.16f, (e % 2 == 0) ? -0.3f : 0.3f, 0.22f);
+                    AddStereoShaker(stereo, totalFrames, t0 + e * eighth, (e % 2 == 1) ? 0.042f : 0.02f, (e % 2 == 0) ? -0.35f : 0.35f, rng);
+                }
+
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 0f, 0.20f);
+                AddStereoClave(stereo, totalFrames, t0 + eighth * 2f, 0.09f, -0.3f);
+                AddStereoKick(stereo, totalFrames, t0 + eighth * 4f, 0.18f);
+                AddStereoClave(stereo, totalFrames, t0 + eighth * 6f, 0.09f, 0.3f);
+            }
+
+            ApplyWrapStereoDelay(stereo, totalFrames, eighth * 1.5f, eighth * 1.0f, 0.18f);
+            return FinalizeStereoMusicClip("Music_VelvetLounge_Gameplay_102BPM", stereo, totalFrames, 0.58f);
         }
 
         // ==================== LAYERED SFX SYNTHESIZER ====================

@@ -801,8 +801,12 @@ namespace LudoVibe
                     ? $"{cur.Name} Wins!"
                     : visualPhase switch
                     {
-                        LudoPhase.Roll      => (cur.IsBot || isOtherOnlineTurn) ? $"{cur.Name} rolling..." : $"{cur.Name}: Tap Dice!",
-                        LudoPhase.PickToken => (cur.IsBot || isOtherOnlineTurn) ? $"{cur.Name} rolled {visualDice}" : $"Rolled {visualDice} — Tap a Token!",
+                        LudoPhase.Roll      => (cur.IsBot || isOtherOnlineTurn)
+                            ? LocalizationManager.TF("game.rolling", "{0} rolling...", cur.Name)
+                            : LocalizationManager.TF("game.tap_dice", "{0}: Tap Dice!", cur.Name),
+                        LudoPhase.PickToken => (cur.IsBot || isOtherOnlineTurn)
+                            ? LocalizationManager.TF("game.rolled_other", "{0} rolled {1}", cur.Name, visualDice)
+                            : LocalizationManager.TF("game.rolled_tap_token", "Rolled {0} — Tap a Token!", visualDice),
                         _                   => $"{cur.Name} moved {visualDice}"
                     };
             }

@@ -211,5 +211,98 @@ namespace LudoVibe.Tests
             }, fromRemote: true);
             Assert.IsFalse(eval.IsUpdateRequired);
         }
+
+        [Test]
+        public void PlayStoreUpdateAvailable_LocksApp_BlocksOfflineSkip_AndUnlocksAfterUpdate()
+        {
+            string remoteCache = string.Empty;
+            string playCache = string.Empty;
+
+            var oldBuild = new ForceUpdateService(
+                () => "com.emperorsmartsolutions.ludora",
+                () => 5,
+                () => "1.0.4",
+                () => remoteCache,
+                j => remoteCache = j,
+                () => remoteCache = string.Empty,
+                () => playCache,
+                j => playCache = j,
+                () => playCache = string.Empty);
+
+            // 1. Google Play Store reports versionCode 6 is live
+            var liveEval = oldBuild.EvaluatePlayStoreUpdate(
+                updateAvailable: true,
+                availableVersionCode: 6,
+                checkedAuthoritatively: true);
+            Assert.IsTrue(liveEval.IsUpdateRequired);
+            Assert.IsTrue(liveEval.FromPlayStore);
+            Assert.IsFalse(liveEval.FromCache);
+            Assert.AreEqual(6, liveEval.AvailableVersionCode);
+            Assert.AreEqual("market://details?id=com.emperorsmartsolutions.ludora", liveEval.PlayStoreMarketUrl);
+            Assert.IsNotEmpty(playCache, "Play Store detected floor must persist against offline bypass");
+
+            // 2. Default Remote Config (ForceUpdateEnabled=false) MUST NOT clear active Play Store lock
+            var afterRemote = oldBuild.EvaluateRemotePolicy(new ForceUpdatePolicy
+            {
+                Enabled = false,
+                MinSupportedVersionCode = 0
+            }, fromRemote: true);
+            Assert.IsTrue(afterRemote.IsUpdateRequired, "Disabled Remote Config must not unlock a live Play Store update");
+            Assert.IsTrue(afterRemote.FromPlayStore);
+
+            // 3. Offline relaunch on old build stays locked via cached Play Store floor
+            var offlineEval = oldBuild.EvaluateCachedOnly();
+            Assert.IsTrue(offlineEval.IsUpdateRequired);
+            Assert.IsTrue(offlineEval.FromCache);
+
+            // 4. Play Store failure while offline keeps cached floor intact
+            var errEval = oldBuild.EvaluatePlayStoreUpdate(false, 0, checkedAuthoritatively: false);
+            Assert.IsTrue(errEval.IsUpdateRequired);
+
+            // 5. After updating from Play Store to versionCode 6, app opens normally and clears cache
+            var updatedBuild = new ForceUpdateService(
+                () => "com.emperorsmartsolutions.ludora",
+                () => 6,
+                () => "1.0.5",
+                () => remoteCache,
+                j => remoteCache = j,
+                () => remoteCache = string.Empty,
+                () => playCache,
+                j => playCache = j,
+                () => playCache = string.Empty);
+
+            var unlockedEval = updatedBuild.EvaluateCachedOnly();
+            Assert.IsFalse(unlockedEval.IsUpdateRequired, "Updated app must open normally without blocking");
+            Assert.IsEmpty(playCache, "Cached Play Store floor must auto-clear once updated");
+        }
+
+        [Test]
+        public void PlayStoreCheckInconclusiveWithNoCache_FailsOpenForSideloadedBuilds()
+        {
+            var svc = CreateService(currentCode: 5, currentName: "1.0.4");
+            var eval = svc.EvaluatePlayStoreUpdate(false, 0, checkedAuthoritatively: false);
+            Assert.IsFalse(eval.IsUpdateRequired);
+        }
+
+        [Test]
+        public void AndroidPlayUpdateBridgeAndGradleConfig_ArePresent()
+        {
+            string projectRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(UnityEngine.Application.dataPath, ".."));
+            string bridgePath = System.IO.Path.Combine(projectRoot, "Assets", "Plugins", "Android", "LudoraPlayUpdateBridge.java");
+            string gradlePath = System.IO.Path.Combine(projectRoot, "Assets", "Plugins", "Android", "mainTemplate.gradle");
+            string proguardPath = System.IO.Path.Combine(projectRoot, "Assets", "Plugins", "Android", "proguard-user.txt");
+
+            Assert.IsTrue(System.IO.File.Exists(bridgePath), "LudoraPlayUpdateBridge.java must exist");
+            string bridge = System.IO.File.ReadAllText(bridgePath);
+            StringAssert.Contains("AppUpdateManagerFactory", bridge);
+            StringAssert.Contains("UpdateAvailability.UPDATE_AVAILABLE", bridge);
+            StringAssert.Contains("OnPlayStoreUpdateInfo", bridge);
+
+            string gradle = System.IO.File.ReadAllText(gradlePath);
+            StringAssert.Contains("com.google.android.play:app-update:2.1.0", gradle);
+
+            string proguard = System.IO.File.ReadAllText(proguardPath);
+            StringAssert.Contains("com.ludovibe.update.**", proguard);
+        }
     }
 }

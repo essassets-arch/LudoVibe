@@ -12,12 +12,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 124bdb9e6bb4fab4babb417012bad059, type: 3}
   m_Name: LudoraMonetizationConfig
   m_EditorClassIdentifier: LudoVibe.Runtime::LudoVibe.LudoraMonetizationConfig
-  EnableAdsInRelease: 0
+  EnableAdsInRelease: 1
   UseTestAdsInDevelopmentBuilds: 1
   EnableGoogleAnalytics: 1
-  AdMobAndroidAppId: 
-  BannerAdUnitId: 
-  InterstitialAdUnitId: 
-  RewardedAdUnitId: 
-  UnityAdsAndroidGameId: 
-  InterstitialCooldownSeconds: 120
+  AdMobAndroidAppId: ca-app-pub-9661048212416719~9957609312
+  BannerAdUnitId: ca-app-pub-9661048212416719/9229659030
+  InterstitialAdUnitId: ca-app-pub-9661048212416719/1295328691
+  RewardedAdUnitId: ca-app-pub-9661048212416719/2041434150
+  RewardedInterstitialAdUnitId: ca-app-pub-9661048212416719/9919924170
+  NativeAdvancedAdUnitId: ca-app-pub-9661048212416719/8846515652
+  AppOpenAdUnitId: ca-app-pub-9661048212416719/9912185317
+  UnityAdsAndroidGameId: 800546376
+  UnityAdsBannerPlacementId: BP_Banner_Android
+  UnityAdsInterstitialPlacementId: BP_Interstitial_Android
+  UnityAdsRewardedPlacementId: BP_Rewarded_Android
+  InterstitialCooldownSeconds: 60
+  PostRewardedInterstitialGraceSeconds: 45
+  DisableInterstitialCooldownInDevelopment: 1
+  UseAdBasedGetInDevelopment: 1
+  FacebookGroupUrl: 

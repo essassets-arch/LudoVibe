@@ -53,13 +53,25 @@
 }
 
 
-# ===== LUDORA Google Analytics (GA4), AdMob, UMP & Unity Ads Mediation =====
+# ===== LUDORA Mandatory Play Store Update Bridge =====
+-keep class com.ludovibe.update.** { *; }
+-keepclassmembers class com.ludovibe.update.LudoraPlayUpdateBridge {
+    public static void checkForUpdate(android.app.Activity, java.lang.String);
+}
+-keep class com.google.android.play.core.appupdate.** { *; }
+-keep class com.google.android.play.core.install.** { *; }
+
+# ===== LUDORA Google Analytics (GA4) =====
 -keep class com.ludovibe.analytics.** { *; }
--keep class com.ludovibe.ads.** { *; }
 -keep class com.google.firebase.analytics.** { *; }
+
+# ===== LUDORA AdMob + Google UMP + Unity Ads Mediation & Direct Fallback =====
+-keep class com.ludovibe.ads.** { *; }
 -keep class com.google.android.gms.ads.** { *; }
 -keep class com.google.android.ump.** { *; }
--keep class com.google.ads.mediation.unity.** { *; }
+-keep class com.google.ads.mediation.** { *; }
 -keep class com.unity3d.ads.** { *; }
--dontwarn com.google.ads.mediation.unity.**
+-keep class com.unity3d.services.** { *; }
+-dontwarn com.google.ads.mediation.**
 -dontwarn com.unity3d.ads.**
+-dontwarn com.unity3d.services.**

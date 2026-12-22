@@ -30,7 +30,8 @@ namespace LudoVibe.Editor
             "mode_art_v2_ai",
             "mode_art_v2_local",
             "mode_art_v2_snake",
-            "mode_art_v2_online"
+            "mode_art_v2_online",
+            "hero_logo_v2"
         };
 
         private static bool IsPreservedCustomArt(string key) =>
@@ -233,6 +234,183 @@ namespace LudoVibe.Editor
             Debug.Log($"[LudoVibe] Re-baked LUDORA hero logo sprite at {assetPath} ({pngBytes.Length} bytes).");
         }
 
+        [MenuItem("Ludo Vibe/Re-Bake Snake & Ladder Board Art Only")]
+        public static void BakeSnakeBoardArtOnly()
+        {
+            Directory.CreateDirectory(OutputDir);
+            var generated = new Dictionary<string, (byte[] png, Vector4 border)>();
+            try
+            {
+                LudoArtFactory.BypassBakedResources = true;
+                LudoArtFactory.ResetCache();
+                LudoArtFactory.OnTextureGenerated = (key, tex, border, isRepeat) =>
+                {
+                    if ((key == "snake_ladder_overlay" || key == "snake_board_frame") && tex != null)
+                        generated[key] = (tex.EncodeToPNG(), border);
+                };
+                LudoArtFactory.GetSnakeBoardFrameSprite();
+                LudoArtFactory.GetSnakeBoardOverlaySprite();
+            }
+            finally
+            {
+                LudoArtFactory.OnTextureGenerated = null;
+                LudoArtFactory.BypassBakedResources = false;
+                LudoArtFactory.ResetCache();
+            }
+
+            foreach (var kv in generated)
+            {
+                string assetPath = $"{OutputDir}/{kv.Key}.png";
+                File.WriteAllBytes(assetPath, kv.Value.png);
+                AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+
+                var ti = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                if (ti != null)
+                {
+                    ti.textureType = TextureImporterType.Sprite;
+                    ti.spriteImportMode = SpriteImportMode.Single;
+                    ti.spritePixelsPerUnit = 100f;
+                    ti.spriteBorder = kv.Value.border;
+                    ti.maxTextureSize = kv.Key == "snake_ladder_overlay" ? 2048 : 512;
+                    ti.wrapMode = TextureWrapMode.Clamp;
+                    ti.filterMode = FilterMode.Bilinear;
+                    ti.mipmapEnabled = false;
+                    ti.alphaIsTransparency = true;
+                    ti.npotScale = TextureImporterNPOTScale.None;
+                    ti.textureCompression = TextureImporterCompression.Uncompressed;
+                    ApplyAndroidAstcOverride(ti, kv.Key);
+                    ti.SaveAndReimport();
+                }
+                Debug.Log($"[LudoVibe] Re-baked {assetPath} ({kv.Value.png.Length} bytes, border={kv.Value.border}).");
+            }
+            AssetDatabase.SaveAssets();
+            LudoArtFactory.ResetCache();
+        }
+
+        [MenuItem("Ludo Vibe/Re-Bake Bottom Nav Art Only")]
+        public static void BakeBottomNavArtOnly()
+        {
+            Directory.CreateDirectory(OutputDir);
+            var targetKeys = new HashSet<string> { "nav_rewards", "nav_events", "nav_active", "nav_idle" };
+            var generated = new Dictionary<string, (byte[] png, Vector4 border)>();
+            try
+            {
+                LudoArtFactory.BypassBakedResources = true;
+                LudoArtFactory.ResetCache();
+                LudoArtFactory.OnTextureGenerated = (key, tex, border, isRepeat) =>
+                {
+                    if (targetKeys.Contains(key) && tex != null)
+                        generated[key] = (tex.EncodeToPNG(), border);
+                };
+                LudoArtFactory.GetNavRewardsSprite();
+                LudoArtFactory.GetNavEventsSprite();
+                LudoArtFactory.GetButtonSprite("nav_active");
+                LudoArtFactory.GetButtonSprite("nav_idle");
+            }
+            finally
+            {
+                LudoArtFactory.OnTextureGenerated = null;
+                LudoArtFactory.BypassBakedResources = false;
+                LudoArtFactory.ResetCache();
+            }
+
+            foreach (var kv in generated)
+            {
+                string assetPath = $"{OutputDir}/{kv.Key}.png";
+                File.WriteAllBytes(assetPath, kv.Value.png);
+                AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+
+                var ti = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                if (ti != null)
+                {
+                    ti.textureType = TextureImporterType.Sprite;
+                    ti.spriteImportMode = SpriteImportMode.Single;
+                    ti.spritePixelsPerUnit = 100f;
+                    ti.spriteBorder = kv.Value.border;
+                    ti.maxTextureSize = 512;
+                    ti.wrapMode = TextureWrapMode.Clamp;
+                    ti.filterMode = FilterMode.Bilinear;
+                    ti.mipmapEnabled = false;
+                    ti.alphaIsTransparency = true;
+                    ti.npotScale = TextureImporterNPOTScale.None;
+                    ti.textureCompression = TextureImporterCompression.Uncompressed;
+                    ApplyAndroidAstcOverride(ti, kv.Key);
+                    ti.SaveAndReimport();
+                }
+                Debug.Log($"[LudoVibe] Re-baked nav art {assetPath} ({kv.Value.png.Length} bytes, border={kv.Value.border}).");
+            }
+            AssetDatabase.SaveAssets();
+            LudoArtFactory.ResetCache();
+        }
+
+        [MenuItem("Ludo Vibe/Re-Bake Backgrounds Art Only")]
+        public static void BakeBackgroundsArtOnly()
+        {
+            Directory.CreateDirectory(OutputDir);
+            var targetKeys = new HashSet<string>
+            {
+                "bg_lobby", "bg_stage", "bg_arena_RoyalBlue", "bg_arena_Emerald", "bg_arena_Crimson", "ludo_tile_pattern"
+            };
+            var generated = new Dictionary<string, (byte[] png, bool isRepeat)>();
+            try
+            {
+                LudoArtFactory.BypassBakedResources = true;
+                LudoArtFactory.ResetCache();
+                LudoArtFactory.OnTextureGenerated = (key, tex, border, isRepeat) =>
+                {
+                    if (targetKeys.Contains(key) && tex != null)
+                        generated[key] = (tex.EncodeToPNG(), isRepeat);
+                };
+
+                LudoArtFactory.GetTilePatternTexture();
+                LudoArtFactory.GetRadialBgSprite("bg_stage", Palette.Hex("#15347A"), Palette.Hex("#071638"), Palette.StageDark);
+                var (lc, lm, le) = Palette.LobbyGradient;
+                LudoArtFactory.GetRadialBgSprite("bg_lobby", lc, lm, le);
+                foreach (ArenaTheme theme in Enum.GetValues(typeof(ArenaTheme)))
+                {
+                    var (c, m, e) = Palette.GetArenaGradient(theme);
+                    LudoArtFactory.GetRadialBgSprite($"bg_arena_{theme}", c, m, e);
+                }
+            }
+            finally
+            {
+                LudoArtFactory.OnTextureGenerated = null;
+                LudoArtFactory.BypassBakedResources = false;
+                LudoArtFactory.ResetCache();
+            }
+
+            foreach (var kv in generated)
+            {
+                string assetPath = $"{OutputDir}/{kv.Key}.png";
+                File.WriteAllBytes(assetPath, kv.Value.png);
+                AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+
+                var ti = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                if (ti != null)
+                {
+                    ti.textureType = kv.Value.isRepeat ? TextureImporterType.Default : TextureImporterType.Sprite;
+                    if (!kv.Value.isRepeat)
+                    {
+                        ti.spriteImportMode = SpriteImportMode.Single;
+                        ti.spritePixelsPerUnit = 100f;
+                        ti.spriteBorder = Vector4.zero;
+                    }
+                    ti.maxTextureSize = kv.Value.isRepeat ? 512 : 1024;
+                    ti.wrapMode = kv.Value.isRepeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+                    ti.filterMode = FilterMode.Bilinear;
+                    ti.mipmapEnabled = false;
+                    ti.alphaIsTransparency = true;
+                    ti.npotScale = TextureImporterNPOTScale.None;
+                    ti.textureCompression = TextureImporterCompression.Uncompressed;
+                    ApplyAndroidAstcOverride(ti, kv.Key);
+                    ti.SaveAndReimport();
+                }
+                Debug.Log($"[LudoVibe] Re-baked background {assetPath} ({kv.Value.png.Length} bytes, repeat={kv.Value.isRepeat}).");
+            }
+            AssetDatabase.SaveAssets();
+            LudoArtFactory.ResetCache();
+        }
+
         [MenuItem("Ludo Vibe/Release/Apply Android ASTC Overrides to All Baked Art")]
         public static string ApplyAndroidAstcOverridesToExistingArt()
         {
@@ -358,7 +536,7 @@ namespace LudoVibe.Editor
 
             // Inline custom rounded panels
             LudoArtFactory.GetRoundedPanelSprite("ludo_board_frame", Palette.BoardBorder, Palette.BoardBorder, new Color(1f, 1f, 1f, 0.22f), 26f, 3f, 0f, default, false);
-            LudoArtFactory.GetRoundedPanelSprite("snake_board_frame", Palette.SnakeBorderGold, Palette.Hex("#E0A800"), Palette.Hex("#FFF3A1"), 22f, 3f, 0f, default, false);
+            LudoArtFactory.GetSnakeBoardFrameSprite();
             LudoArtFactory.GetRoundedPanelSprite("quick_pill_bg", Palette.Hex("#051028", 0.66f), Palette.Hex("#040D20", 0.72f), new Color(1f, 1f, 1f, 0.22f), 22f, 2f, 0f, default, false);
             LudoArtFactory.GetRoundedPanelSprite("yard_white_v2", Color.white, Palette.Hex("#F6F9FE"), Color.clear, 26f, 0f, 0f, default, false);
             LudoArtFactory.GetRoundedPanelSprite("inv_eq_glow", Palette.HighlightGreen, Palette.HighlightGreen, Palette.HighlightGreen, 22f, 0f, 0f, default, false);
@@ -398,6 +576,8 @@ namespace LudoVibe.Editor
             LudoArtFactory.GetSpinMiniSprite();
             LudoArtFactory.GetFbTileSprite();
             LudoArtFactory.GetNavLockSprite();
+            LudoArtFactory.GetNavRewardsSprite();
+            LudoArtFactory.GetNavEventsSprite();
             LudoArtFactory.GetNavDiceSprite();
             LudoArtFactory.GetNavHomeSprite();
             LudoArtFactory.GetNavShopSprite();

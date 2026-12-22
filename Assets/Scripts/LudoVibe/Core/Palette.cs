@@ -99,16 +99,16 @@ namespace LudoVibe
             switch (theme)
             {
                 case ArenaTheme.Crimson:
-                    return (Hex("#96171C"), Hex("#59090C"), Hex("#290305"));
+                    return (Hex("#B51D2B"), Hex("#660A14"), Hex("#260207"));
                 case ArenaTheme.Emerald:
-                    return (Hex("#15752E"), Hex("#0B4419"), Hex("#041F0A"));
+                    return (Hex("#1E8C47"), Hex("#0D4F26"), Hex("#041F0E"));
                 default:
-                    return (Hex("#1365C9"), Hex("#0A3980"), Hex("#051A42"));
+                    return (Hex("#1F78E8"), Hex("#0D4096"), Hex("#04153B"));
             }
         }
 
         public static (Color center, Color mid, Color edge) LobbyGradient =>
-            (Hex("#1B7DFF"), Hex("#1049B8"), Hex("#092261"));
+            (Hex("#2694FF"), Hex("#1152C4"), Hex("#061B52"));
 
         public static Color PlayerMain(PlayerColor c) => c switch
         {

@@ -83,7 +83,7 @@ namespace LudoVibe
             hlg.childForceExpandWidth = true;
             hlg.childForceExpandHeight = true;
 
-            _exitBtn = UiKit.CreateGlossyButton("ForceUpdateExitBtn", btnRow, "CANCEL / EXIT", "red", 32f, HandleExitClicked);
+            _exitBtn = UiKit.CreateGlossyButton("ForceUpdateExitBtn", btnRow, LocalizationManager.T("update.exit", "CANCEL / EXIT"), "red", 32f, HandleExitClicked);
             var exitLbl = _exitBtn.GetComponentInChildren<TextMeshProUGUI>();
             if (exitLbl != null)
             {
@@ -93,7 +93,7 @@ namespace LudoVibe
                 exitLbl.textWrappingMode = TextWrappingModes.NoWrap;
             }
 
-            _updateNowBtn = UiKit.CreateGlossyButton("ForceUpdateNowBtn", btnRow, "UPDATE NOW", "green", 34f, HandleUpdateNowClicked);
+            _updateNowBtn = UiKit.CreateGlossyButton("ForceUpdateNowBtn", btnRow, LocalizationManager.T("update.now", "UPDATE NOW"), "green", 34f, HandleUpdateNowClicked);
             var updLbl = _updateNowBtn.GetComponentInChildren<TextMeshProUGUI>();
             if (updLbl != null)
             {
@@ -128,6 +128,8 @@ namespace LudoVibe
             {
                 if (!string.IsNullOrWhiteSpace(eval.LatestVersionName) && !string.IsNullOrWhiteSpace(eval.CurrentVersionName))
                     _versionText.text = $"Current: {eval.CurrentVersionName}   •   Latest: {eval.LatestVersionName}";
+                else if (eval.FromPlayStore && !string.IsNullOrWhiteSpace(eval.CurrentVersionName))
+                    _versionText.text = $"Installed: {eval.CurrentVersionName}   •   New Update on Google Play";
                 else if (!string.IsNullOrWhiteSpace(eval.LatestVersionName))
                     _versionText.text = $"Latest Version: {eval.LatestVersionName}";
                 else if (!string.IsNullOrWhiteSpace(eval.CurrentVersionName))

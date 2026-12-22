@@ -100,9 +100,38 @@ namespace LudoVibe.Tests
 
             Assert.IsNotNull(_app.OnlineOverlay, "OnlineRoomOverlay must instantiate dynamically without modifying Main.unity.");
             Assert.IsTrue(_app.OnlineOverlay.IsOpen, "Tapping ModeOnline must open the Online Room overlay.");
+            Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "QuickCap_2P"), "Public Quick Match 2P selector must exist.");
+            Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "QuickCap_4P"), "Public Quick Match 4P selector must exist.");
+            Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "QuickMatchBtn"), "Public Quick Match CTA must exist.");
             Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "Cap_2P"));
             Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "CreateRoomBtn"));
             Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "JoinRoomBtn"));
+        }
+
+        [UnityTest]
+        public IEnumerator OnlineOverlay_QuickMatchWaitingView_DisplaysSearchUiAndCancelsCleanlyOnBack()
+        {
+            _app.OpenOnlineLobby();
+            yield return null;
+
+            _app.OnlineOverlay.OpenQuickMatchWaiting();
+            yield return null;
+
+            Assert.IsTrue(_app.OnlineOverlay.IsOpen);
+            Assert.IsTrue(_app.OnlineOverlay.IsShowingQuickMatch);
+            Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "QuickMatchCard"));
+            Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "QuickTimerTxt"));
+            Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "CancelQuickMatchBtn"));
+
+            // Back key cancels Quick Match search and returns cleanly to Online Home (never opens Settings)
+            _app.HandleBackPress();
+            yield return null;
+
+            Assert.IsFalse(_app.OnlineOverlay.IsShowingQuickMatch);
+            Assert.IsTrue(_app.OnlineOverlay.IsOpen, "Cancelling Quick Match search should return cleanly to Online Home.");
+            Assert.IsNotNull(FindDeepChild(_app.OnlineOverlay.transform, "OnlineHomeCard"));
+            Assert.AreEqual(ModalId.None, _app.Modals.ActiveModal);
+            _app.OnlineOverlay.Close();
         }
 
         [UnityTest]

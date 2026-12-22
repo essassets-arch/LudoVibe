@@ -90,6 +90,78 @@ namespace LudoVibe
             { 97, 78 }, { 95, 56 }, { 88, 74 }, { 62, 19 }, { 54, 34 }, { 36, 16 }, { 25, 17 }
         };
 
+        /// <summary>
+        /// Single-source mathematical snake spine evaluator shared by BOTH the 1024px board artwork
+        /// (LudoArtFactory.GetSnakeBoardOverlaySprite) and the token slide animation (SnakeBoardView.SlideSnakeRoutine).
+        /// Combines a clean non-overlapping macro Bezier path with a sinusoidal S-slither envelope (strictly 0 at t=0 and t=1)
+        /// so every snake starts at its exact head center, ends at its exact tail center, and looks naturally coiled.
+        /// </summary>
+        public static void GetSnakeCurveControlPoints(
+            int headTile,
+            int tailTile,
+            Vector2 p0,
+            Vector2 p3,
+            out Vector2 p1,
+            out Vector2 p2)
+        {
+            Vector2 d = p3 - p0;
+            Vector2 perp = new Vector2(-d.y, d.x);
+
+            float w1, w2;
+            switch (headTile)
+            {
+                case 97: w1 =  0.22f; w2 = -0.22f; break; // Crimson Ruby Viper (top-left)
+                case 95: w1 =  0.18f; w2 = -0.16f; break; // Royal Sapphire Cobra (long center)
+                case 88: w1 =  0.26f; w2 = -0.22f; break; // Emerald Jungle Mamba (top-right)
+                case 62: w1 =  0.24f; w2 =  0.14f; break; // Golden Sun Python (clears left ladders + multi-bend slither)
+                case 54: w1 =  0.30f; w2 =  0.14f; break; // Royal Amethyst Viper (stays cleanly right of grand ladder)
+                case 36: w1 =  0.42f; w2 =  0.30f; break; // Turquoise Reef Snake (arcs right around 25->17 snake)
+                case 25: w1 =  0.22f; w2 = -0.24f; break; // Coral Flame Snake (head angles up-left away from 36->16!)
+                default: w1 =  0.22f; w2 = -0.22f; break;
+            }
+
+            p1 = p0 + d * 0.28f + perp * w1;
+            p2 = p0 + d * 0.72f + perp * w2;
+        }
+
+        public static Vector2 EvaluateSnakeBezier(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
+        {
+            float omt = 1f - t;
+            return omt * omt * omt * p0
+                 + 3f * omt * omt * t * p1
+                 + 3f * omt * t * t * p2
+                 + t * t * t * p3;
+        }
+
+        public static Vector2 EvaluateSnakePoint(int headTile, int tailTile, Vector2 p0, Vector2 p3, float t)
+        {
+            GetSnakeCurveControlPoints(headTile, tailTile, p0, p3, out Vector2 p1, out Vector2 p2);
+            Vector2 pt = EvaluateSnakeBezier(p0, p1, p2, p3, t);
+
+            Vector2 d = p3 - p0;
+            float len = d.magnitude;
+            if (len < 0.0001f) return pt;
+            Vector2 perpUnit = new Vector2(-d.y, d.x) / len;
+
+            float waves, ampFrac;
+            switch (headTile)
+            {
+                case 62: waves = 3.0f; ampFrac = 0.058f; break; // Long Golden Python: graceful 3-bend S-slither
+                case 95: waves = 2.0f; ampFrac = 0.055f; break; // Long Sapphire Cobra: classic royal S-coils
+                case 97: waves = 2.0f; ampFrac = 0.052f; break; // Crimson Ruby Viper
+                case 54: waves = 2.0f; ampFrac = 0.062f; break; // Royal Amethyst Viper
+                case 36: waves = 2.0f; ampFrac = 0.052f; break; // Turquoise Reef Snake
+                case 88: waves = 1.5f; ampFrac = 0.058f; break; // Emerald Jungle Mamba
+                case 25: waves = 1.5f; ampFrac = 0.052f; break; // Coral Flame Snake
+                default: waves = 2.0f; ampFrac = 0.050f; break;
+            }
+
+            // Envelope is strictly 0 at t=0 and t=1 -> exact head/tail center alignment guaranteed!
+            float envelope = Mathf.Sin(t * Mathf.PI);
+            float slither = Mathf.Sin(t * Mathf.PI * waves) * envelope * (len * ampFrac);
+            return pt + perpUnit * slither;
+        }
+
         public static readonly PlayerColor[] SeatColors =
             { PlayerColor.Red, PlayerColor.Blue, PlayerColor.Yellow, PlayerColor.Green };
 

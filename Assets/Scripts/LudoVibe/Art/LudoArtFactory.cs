@@ -566,13 +566,33 @@ namespace LudoVibe
                 case "silver":
                     return GetRoundedPanelSprite("btn_silver", Palette.Hex("#DCE4EE"), Palette.Hex("#7C8898"), Palette.Hex("#EFF4FA"), 16f, 2.5f, 7f, Palette.Hex("#545F6E"));
                 case "mode_ai":
-                    return GetRoundedPanelSprite("mode_ai", Palette.Hex("#FFF35C"), Palette.Hex("#F28700"), Palette.Hex("#FFF6A3"), 22f, 3.2f, 10f, Palette.Hex("#BD5D00"), true, true);
+                    return GetRoundedPanelSprite("mode_ai", Palette.Hex("#FFD92E"), Palette.Hex("#FF8F00"), Palette.Hex("#FFF6B8"), 26f, 3.4f, 9f, Palette.Hex("#BA5800"), true, true);
                 case "mode_local":
-                    return GetRoundedPanelSprite("mode_local", Palette.Hex("#AEFF42"), Palette.Hex("#0AB015"), Palette.Hex("#C9FF87"), 22f, 3.2f, 10f, Palette.Hex("#077D0E"), true, true);
+                    return GetRoundedPanelSprite("mode_local", Palette.Hex("#6EF218"), Palette.Hex("#0EAE14"), Palette.Hex("#CEFF99"), 26f, 3.4f, 9f, Palette.Hex("#067510"), true, true);
                 case "mode_snake":
-                    return GetRoundedPanelSprite("mode_snake", Palette.Hex("#D578FF"), Palette.Hex("#6910DB"), Palette.Hex("#E7B5FF"), 22f, 3.2f, 10f, Palette.Hex("#47079E"), true, true);
+                    return GetRoundedPanelSprite("mode_snake", Palette.Hex("#CE6BFF"), Palette.Hex("#7A1EE6"), Palette.Hex("#ECC9FF"), 26f, 3.4f, 9f, Palette.Hex("#4B09A8"), true, true);
                 case "mode_online":
-                    return GetRoundedPanelSprite("mode_online", Palette.Hex("#DCE4EE"), Palette.Hex("#7C8898"), Palette.Hex("#EFF4FA"), 22f, 3.2f, 10f, Palette.Hex("#545F6E"), true, true);
+                    return GetRoundedPanelSprite("mode_online", Palette.Hex("#38CEFF"), Palette.Hex("#0D7AF0"), Palette.Hex("#B8F2FF"), 26f, 3.4f, 9f, Palette.Hex("#064B9E"), true, true);
+                case "mode_pill_ai":
+                    return GetRoundedPanelSprite("mode_pill_ai", Palette.Hex("#FF8F0A"), Palette.Hex("#C93D00"), Palette.Hex("#FFE994"), 42f, 2.8f, 4f, Palette.Hex("#8C2400"), true);
+                case "mode_pill_local":
+                    return GetRoundedPanelSprite("mode_pill_local", Palette.Hex("#18BF1C"), Palette.Hex("#067814"), Palette.Hex("#B8FF9E"), 42f, 2.8f, 4f, Palette.Hex("#044F0C"), true);
+                case "mode_pill_snake":
+                    return GetRoundedPanelSprite("mode_pill_snake", Palette.Hex("#8E2FF7"), Palette.Hex("#4910B8"), Palette.Hex("#E7BDFF"), 42f, 2.8f, 4f, Palette.Hex("#2D067A"), true);
+                case "mode_pill_online":
+                    return GetRoundedPanelSprite("mode_pill_online", Palette.Hex("#1A8CFF"), Palette.Hex("#064AB8"), Palette.Hex("#ADEBFF"), 42f, 2.8f, 4f, Palette.Hex("#042D78"), true);
+                case "top_capsule":
+                    return GetRoundedPanelSprite("top_capsule", Palette.Hex("#0A2C75", 0.90f), Palette.Hex("#051A4D", 0.94f), Palette.Hex("#5CD2FF", 0.78f), 44f, 2.4f, 0f, default, false);
+                case "meta_tile":
+                    return GetRoundedPanelSprite("meta_tile", Palette.Hex("#38B6FF"), Palette.Hex("#0B5AD4"), Palette.Hex("#8FE6FF"), 24f, 2.8f, 5f, Palette.Hex("#07368A"), true);
+                case "nav_dock_bg":
+                    return GetRoundedPanelSprite("nav_dock_bg", Palette.Hex("#176AE0"), Palette.Hex("#08338C"), Palette.Hex("#73E2FF"), 34f, 3.0f, 5f, Palette.Hex("#041C54"), true);
+                case "nav_active_pill":
+                    return GetRoundedPanelSprite("nav_active_pill", Palette.Hex("#FFF352"), Palette.Hex("#FF9100"), Palette.Hex("#FFFCC4"), 28f, 3.4f, 5f, Palette.Hex("#C25B00"), true);
+                case "tag_red_pill":
+                    return GetRoundedPanelSprite("tag_red_pill", Palette.Hex("#FF4A60"), Palette.Hex("#D40A24"), Color.white, 20f, 2.2f, 2f, Palette.Hex("#850516"), true);
+                case "tag_green_pill":
+                    return GetRoundedPanelSprite("tag_green_pill", Palette.Hex("#3CE846"), Palette.Hex("#0CA31A"), Palette.Hex("#D4FFD6"), 20f, 2.2f, 2f, Palette.Hex("#06630F"), true);
                 case "cream":
                     return GetRoundedPanelSprite("panel_cream", Palette.BrightCream, Palette.Hex("#FCE0AA"), Color.white, 18f, 2.5f, 4f, Palette.Hex("#C4944A"), false);
                 case "navy":
@@ -584,7 +604,7 @@ namespace LudoVibe
                 case "ribbon":
                     return GetRoundedPanelSprite("panel_ribbon", Palette.Hex("#FF3B52"), Palette.Hex("#A8051A"), Palette.Hex("#FFD54F"), 14f, 3f, 5f, Palette.Hex("#730210"), true);
                 case "diwali":
-                    return GetRoundedPanelSprite("panel_diwali", Palette.Hex("#6A1FC9"), Palette.Hex("#230452"), Palette.Hex("#FFCF40"), 24f, 3.5f, 5f, Palette.Hex("#160236"), false);
+                    return GetRoundedPanelSprite("panel_christmas_sale", Palette.Hex("#B80F24"), Palette.Hex("#5E0612"), Palette.Hex("#FFD54F"), 24f, 3.5f, 5f, Palette.Hex("#3D030B"), false);
                 case "starter":
                     return GetRoundedPanelSprite("panel_starter", Palette.Hex("#9E30F2"), Palette.Hex("#4F13B8"), Palette.Hex("#FFD447"), 18f, 3f, 4f, Palette.Hex("#320880"), false);
                 case "wood":
@@ -610,9 +630,9 @@ namespace LudoVibe
                 case "dice_slot_ready":
                     return GetRoundedPanelSprite("dice_slot_ready", Palette.Hex("#15223B"), Palette.Hex("#0B1324"), Palette.GoldBright, 16f, 4.5f, 4f, Palette.Hex("#B86500"), false);
                 case "nav_active":
-                    return GetTopRoundedPanelSprite("nav_active", Palette.Hex("#FFAD26"), Palette.Hex("#D95700"), Palette.Hex("#FFE27A"), 18f, 3f);
+                    return GetTopRoundedPanelSprite("nav_active", Palette.Hex("#FFCC38"), Palette.Hex("#E36600"), Palette.Hex("#FFF3B0"), 22f, 3.5f);
                 case "nav_idle":
-                    return GetTopRoundedPanelSprite("nav_idle", Palette.Hex("#2792FF"), Palette.Hex("#1262DC"), Palette.Hex("#4EB6FF", 0.35f), 2f, 1.5f);
+                    return GetTopRoundedPanelSprite("nav_idle", Palette.Hex("#1A66DE"), Palette.Hex("#0B3A94"), Palette.Hex("#6AC8FF", 0.42f), 4f, 1.5f);
                 case "inv_tab_active":
                     return GetTopRoundedPanelSprite("inv_tab_active", Palette.Hex("#43BAFF"), Palette.Hex("#177DFC"), Palette.Hex("#59CAFF"), 16f, 2.5f);
                 case "inv_tab_idle":
@@ -626,6 +646,44 @@ namespace LudoVibe
                 default:
                     return GetRoundedPanelSprite("btn_dark", Palette.Hex("#092154", 0.84f), Palette.Hex("#06163B", 0.88f), new Color(1f, 1f, 1f, 0.25f), 14f, 2f, 2f, Palette.Hex("#030A1C"), false);
             }
+        }
+
+        public static Sprite GetModeChevronSprite()
+        {
+            const string key = "icon_mode_chevron";
+            if (TryGet(key, out var s)) return s;
+            const int sz = 64;
+            var px = BlankPixels(sz, sz);
+            DrawCircle(px, sz, sz, 32f, 32f, 27f, new Color(0f, 0f, 0f, 0.24f), 2f, new Color(1f, 1f, 1f, 0.28f));
+            DrawThickLine(px, sz, sz, new Vector2(26f, 45f), new Vector2(40f, 32f), 4.2f, Color.white);
+            DrawThickLine(px, sz, sz, new Vector2(40f, 32f), new Vector2(26f, 19f), 4.2f, Color.white);
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.SetPixels(px);
+            return MakeSprite(key, tex);
+        }
+
+        public static Sprite GetGoldenGlowHaloSprite()
+        {
+            const string key = "nav_gold_halo";
+            if (TryGet(key, out var s)) return s;
+            const int sz = 160;
+            var px = BlankPixels(sz, sz);
+            float half = sz * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(1f - r);
+                    a = a * a * 0.65f;
+                    px[y * sz + x] = new Color(1f, 0.90f, 0.35f, a);
+                }
+            }
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.SetPixels(px);
+            return MakeSprite(key, tex);
         }
 
         public static Sprite GetFoldedRibbonSprite()
@@ -774,25 +832,153 @@ namespace LudoVibe
         public static Sprite GetRadialBgSprite(string key, Color center, Color mid, Color edge)
         {
             if (TryGet(key, out var s)) return s;
-            const int w = 128, h = 256;
+
+            bool isFullBackdrop =
+                key == "bg_lobby" ||
+                key == "bg_stage" ||
+                key.StartsWith("bg_arena_", StringComparison.Ordinal);
+
+            int w = isFullBackdrop ? 512 : 128;
+            int h = isFullBackdrop ? 1024 : 256;
             var px = new Color[w * h];
+
+            bool isLobby = key == "bg_lobby";
+            bool isArena = key.StartsWith("bg_arena_", StringComparison.Ordinal);
+            float focusY = isLobby ? 0.69f : (isArena ? 0.54f : 0.56f);
+
             for (int y = 0; y < h; y++)
             {
-                float ny = (y / (float)(h - 1) - 0.58f) * 1.45f;
+                float fy = y / (float)(h - 1);
+                float ny = (fy - focusY) * (isFullBackdrop ? 1.38f : 1.45f);
                 for (int x = 0; x < w; x++)
                 {
-                    float nx = (x / (float)(w - 1) - 0.5f) * 1.85f;
+                    float fx = x / (float)(w - 1);
+                    float nx = (fx - 0.5f) * (isFullBackdrop ? 1.55f : 1.85f);
                     float d = Mathf.Clamp01(Mathf.Sqrt(nx * nx + ny * ny));
-                    px[y * w + x] = d < 0.55f
-                        ? Color.Lerp(center, mid, d / 0.55f)
-                        : Color.Lerp(mid, edge, (d - 0.55f) / 0.45f);
+
+                    Color c = d < 0.52f
+                        ? Color.Lerp(center, mid, Mathf.SmoothStep(0f, 1f, d / 0.52f))
+                        : Color.Lerp(mid, edge, Mathf.SmoothStep(0f, 1f, (d - 0.52f) / 0.48f));
+
+                    if (isFullBackdrop)
+                    {
+                        // Soft volumetric sunburst rays radiating gently behind the Hero Logo or Game Board
+                        float angle = Mathf.Atan2(fy - focusY, (fx - 0.5f) * 0.56f);
+                        float rays = 0.5f + 0.5f * Mathf.Cos(angle * (isLobby ? 18f : 14f));
+                        float rayFade = Mathf.Clamp01(1f - d * 1.05f);
+                        float rayStrength = isLobby ? 0.085f : (isArena ? 0.055f : 0.030f);
+                        float rayBoost = rays * rays * rayFade * rayStrength;
+
+                        // Warm top-center ambient chandelier glow + rich royal edge vignette
+                        float topHalo = Mathf.Clamp01(1f - Mathf.Sqrt((fx - 0.5f) * (fx - 0.5f) * 2.4f + (fy - 0.92f) * (fy - 0.92f) * 4.0f));
+                        float warmGlow = topHalo * topHalo * (isLobby ? 0.14f : (isArena ? 0.10f : 0.05f));
+
+                        // Subtle dark corner vignette so UI cards & boards pop with luxury depth
+                        float vig = Mathf.Clamp01((d - 0.62f) / 0.38f);
+                        float vigMul = 1f - vig * vig * 0.28f;
+
+                        c.r = Mathf.Clamp01(c.r * vigMul + rayBoost * 0.92f + warmGlow * 0.85f);
+                        c.g = Mathf.Clamp01(c.g * vigMul + rayBoost * 0.96f + warmGlow * 0.92f);
+                        c.b = Mathf.Clamp01(c.b * vigMul + rayBoost * 1.00f + warmGlow * 1.00f);
+                        c.a = 1f;
+                    }
+
+                    px[y * w + x] = c;
                 }
             }
+
+            if (isLobby || isArena)
+            {
+                // Soft luminous ambient bokeh orbs + delicate golden sparkles (clustered cleanly around edges & sky)
+                Color bokehWarm = isLobby ? Palette.Hex("#FFE985") : Palette.Hex("#FFF2A8");
+                Color bokehCool = key == "bg_arena_Emerald"
+                    ? Palette.Hex("#88FFC0")
+                    : (key == "bg_arena_Crimson" ? Palette.Hex("#FF94A2") : Palette.Hex("#8CE0FF"));
+
+                var orbs = new (float fx, float fy, float rad, float alpha, bool warm)[]
+                {
+                    (0.11f, 0.90f, 54f, 0.09f, false),
+                    (0.88f, 0.88f, 62f, 0.09f, true),
+                    (0.24f, 0.81f, 32f, 0.08f, true),
+                    (0.76f, 0.80f, 38f, 0.08f, false),
+                    (0.08f, 0.63f, 44f, 0.06f, true),
+                    (0.92f, 0.61f, 46f, 0.06f, false),
+                    (0.14f, 0.22f, 52f, 0.07f, false),
+                    (0.86f, 0.20f, 58f, 0.07f, true),
+                    (0.50f, 0.94f, 88f, 0.07f, true)
+                };
+                foreach (var orb in orbs)
+                {
+                    DrawSoftBokehOrb(px, w, h, orb.fx * w, orb.fy * h, orb.rad, orb.warm ? bokehWarm : bokehCool, orb.alpha);
+                }
+
+                // Tiny crisp 4-point royal star sparkles near upper header & corners (never noisy!)
+                var stars = new (float fx, float fy, float r, float a)[]
+                {
+                    (0.14f, 0.86f, 11f, 0.34f),
+                    (0.85f, 0.85f, 12f, 0.36f),
+                    (0.32f, 0.92f, 8f,  0.28f),
+                    (0.69f, 0.91f, 9f,  0.30f),
+                    (0.08f, 0.74f, 8f,  0.24f),
+                    (0.92f, 0.72f, 9f,  0.24f),
+                    (0.11f, 0.16f, 9f,  0.22f),
+                    (0.89f, 0.15f, 10f, 0.22f)
+                };
+                foreach (var st in stars)
+                {
+                    Color sc = Palette.Hex("#FFF6C4", st.a);
+                    DrawStarSparkleRect(px, w, h, st.fx * w, st.fy * h, st.r, sc);
+                }
+            }
+
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
             tex.SetPixels(px);
             return MakeSprite(key, tex);
         }
 
+        private static void DrawSoftBokehOrb(Color[] px, int w, int h, float cx, float cy, float radius, Color tint, float maxAlpha)
+        {
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(cx - radius));
+            int x1 = Mathf.Min(w - 1, Mathf.CeilToInt(cx + radius));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(cy - radius));
+            int y1 = Mathf.Min(h - 1, Mathf.CeilToInt(cy + radius));
+            float invR = 1f / Mathf.Max(1f, radius);
+            for (int y = y0; y <= y1; y++)
+            {
+                float dy = (y - cy) * invR;
+                for (int x = x0; x <= x1; x++)
+                {
+                    float dx = (x - cx) * invR;
+                    float d2 = dx * dx + dy * dy;
+                    if (d2 >= 1f) continue;
+                    float fall = 1f - Mathf.Sqrt(d2);
+                    Color c = tint;
+                    c.a = fall * fall * maxAlpha;
+                    BlendPixel(px, w, h, x, y, c);
+                }
+            }
+        }
+
+        private static void DrawStarSparkleRect(Color[] px, int w, int h, float cx, float cy, float r, Color col)
+        {
+            var pts = new[]
+            {
+                new Vector2(cx, cy + r),
+                new Vector2(cx + r * 0.25f, cy + r * 0.25f),
+                new Vector2(cx + r, cy),
+                new Vector2(cx + r * 0.25f, cy - r * 0.25f),
+                new Vector2(cx, cy - r),
+                new Vector2(cx - r * 0.25f, cy - r * 0.25f),
+                new Vector2(cx - r, cy),
+                new Vector2(cx - r * 0.25f, cy + r * 0.25f)
+            };
+            DrawPolygon(px, w, h, pts, col);
+        }
+
+        /// <summary>
+        /// Refined luxury royal-diamond filigree &amp; subtle star-dot wallpaper tile (256x256 seamless)
+        /// replacing the old noisy square dice grid so every board, mode card, and modal pops cleanly.
+        /// </summary>
         public static Texture2D GetTilePatternTexture()
         {
             const string key = "ludo_tile_pattern";
@@ -802,26 +988,41 @@ namespace LudoVibe
                 t = Resources.Load<Texture2D>("Art/LudoVibe/" + key);
                 if (t != null) return TexCache[key] = t;
             }
-            const int sz = 128;
-            var px = BlankPixels(sz, sz);
-            Color line = new Color(1f, 1f, 1f, 0.11f);
 
-            int[] offsets = { 8, 72 };
-            foreach (int ox in offsets)
-            {
-                foreach (int oy in offsets)
-                {
-                    DrawRoundBox(px, sz, sz, ox + 24, oy + 24, 22, 22, 6, Color.clear, Color.clear, 2f, line);
-                    DrawCircle(px, sz, sz, ox + 15, oy + 15, 4.5f, line);
-                    DrawCircle(px, sz, sz, ox + 33, oy + 15, 4.5f, line);
-                    DrawCircle(px, sz, sz, ox + 15, oy + 33, 4.5f, line);
-                    DrawCircle(px, sz, sz, ox + 33, oy + 33, 4.5f, line);
-                }
-            }
-            DrawThickLine(px, sz, sz, new Vector2(60, 4), new Vector2(60, 124), 1.2f, line);
-            DrawThickLine(px, sz, sz, new Vector2(68, 4), new Vector2(68, 124), 1.2f, line);
-            DrawThickLine(px, sz, sz, new Vector2(4, 60), new Vector2(124, 60), 1.2f, line);
-            DrawThickLine(px, sz, sz, new Vector2(4, 68), new Vector2(124, 68), 1.2f, line);
+            const int sz = 256;
+            var px = BlankPixels(sz, sz);
+
+            Color trellis = new Color(1f, 0.98f, 0.90f, 0.042f);
+            Color accent  = new Color(1f, 0.96f, 0.82f, 0.060f);
+            Color dotCol  = new Color(1f, 0.98f, 0.92f, 0.038f);
+
+            // Delicate seamless royal diamond lattice (45-degree diagonals wrapping cleanly at 256px)
+            DrawThickLine(px, sz, sz, new Vector2(0, 128),   new Vector2(128, 256), 1.15f, trellis);
+            DrawThickLine(px, sz, sz, new Vector2(128, 256), new Vector2(256, 128), 1.15f, trellis);
+            DrawThickLine(px, sz, sz, new Vector2(256, 128), new Vector2(128, 0),   1.15f, trellis);
+            DrawThickLine(px, sz, sz, new Vector2(128, 0),   new Vector2(0, 128),   1.15f, trellis);
+
+            // Subtle inner double-framed royal diamond motif at center
+            DrawThickLine(px, sz, sz, new Vector2(36, 128),  new Vector2(128, 220), 0.9f, dotCol);
+            DrawThickLine(px, sz, sz, new Vector2(128, 220), new Vector2(220, 128), 0.9f, dotCol);
+            DrawThickLine(px, sz, sz, new Vector2(220, 128), new Vector2(128, 36),  0.9f, dotCol);
+            DrawThickLine(px, sz, sz, new Vector2(128, 36),  new Vector2(36, 128),  0.9f, dotCol);
+
+            // Refined 4-point royal star ornament at diamond centers & seamless corners
+            DrawStarSparkleRect(px, sz, sz, 128f, 128f, 16f, accent);
+            DrawRing(px, sz, sz, 128f, 128f, 26f, 1.4f, dotCol);
+
+            // Seamless half/quarter corner stars (tile cleanly across repeat boundaries)
+            DrawStarSparkleRect(px, sz, sz, 0f,   0f,   14f, accent);
+            DrawStarSparkleRect(px, sz, sz, 256f, 0f,   14f, accent);
+            DrawStarSparkleRect(px, sz, sz, 0f,   256f, 14f, accent);
+            DrawStarSparkleRect(px, sz, sz, 256f, 256f, 14f, accent);
+
+            // Tiny subtle jewel pips at diamond mid-nodes
+            DrawCircle(px, sz, sz, 128f, 6f,   3.5f, accent);
+            DrawCircle(px, sz, sz, 128f, 250f, 3.5f, accent);
+            DrawCircle(px, sz, sz, 6f,   128f, 3.5f, accent);
+            DrawCircle(px, sz, sz, 250f, 128f, 3.5f, accent);
 
             var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
             tex.name = key;
@@ -1082,6 +1283,154 @@ namespace LudoVibe
             var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
             tex.SetPixels(px);
             return MakeSprite(key, tex);
+        }
+
+        /// <summary>
+        /// High-res 256x256 3D glossy red &amp; gold wrapped Gift Box icon for the REWARDS bottom nav tab,
+        /// crafted to match the chunky warm 3D aesthetic of nav_home / nav_shop / nav_dice.
+        /// </summary>
+        public static Sprite GetNavRewardsSprite()
+        {
+            const string key = "nav_rewards";
+            if (TryGet(key, out var s)) return s;
+
+            const int sz = 256;
+            var px = BlankPixels(sz, sz);
+
+            // Soft grounded shadow
+            DrawEllipse(px, sz, sz, 128f, 34f, 84f, 18f, new Color(0.03f, 0.07f, 0.16f, 0.34f));
+
+            // Gift box main body (glossy crimson-red rounded cube with warm 3D bevel)
+            DrawRoundBox(px, sz, sz, 128f, 92f, 68f, 54f, 18f,
+                Palette.Hex("#FF4258"), Palette.Hex("#B80D24"), 5.5f, Palette.Hex("#5C0612"));
+
+            // Subtle glossy left highlight on red box body
+            DrawRoundBox(px, sz, sz, 84f, 96f, 14f, 36f, 10f,
+                new Color(1f, 0.78f, 0.80f, 0.35f), new Color(1f, 0.65f, 0.70f, 0.05f));
+
+            // Vertical & horizontal golden silk ribbons across box body
+            DrawRoundBox(px, sz, sz, 128f, 92f, 16f, 54f, 4f,
+                Palette.Hex("#FFE970"), Palette.Hex("#E08E00"), 3.0f, Palette.Hex("#733D00"));
+            DrawRoundBox(px, sz, sz, 128f, 90f, 68f, 14f, 4f,
+                Palette.Hex("#FFE970"), Palette.Hex("#E08E00"), 3.0f, Palette.Hex("#733D00"));
+            // Center ribbon gloss patch
+            DrawRoundBox(px, sz, sz, 128f, 92f, 13f, 13f, 3f,
+                Palette.Hex("#FFF6B3"), Palette.Hex("#FFD129"));
+
+            // Drop shadow cast by overhanging lid onto box
+            DrawRoundBox(px, sz, sz, 128f, 134f, 70f, 7f, 4f,
+                new Color(0.28f, 0.02f, 0.06f, 0.50f), new Color(0.28f, 0.02f, 0.06f, 0.10f));
+
+            // Sculpted overhanging gift lid
+            DrawRoundBox(px, sz, sz, 128f, 152f, 78f, 22f, 13f,
+                Palette.Hex("#FF5E6E"), Palette.Hex("#CC122B"), 5.5f, Palette.Hex("#5C0612"));
+            // Top lid specular shine
+            DrawRoundBox(px, sz, sz, 128f, 164f, 62f, 5.5f, 4f,
+                new Color(1f, 0.90f, 0.90f, 0.55f), new Color(1f, 0.85f, 0.85f, 0.05f));
+            // Gold ribbon band over lid
+            DrawRoundBox(px, sz, sz, 128f, 152f, 18f, 22f, 5f,
+                Palette.Hex("#FFF08A"), Palette.Hex("#E69700"), 3.0f, Palette.Hex("#733D00"));
+
+            // Sculpted 3D Golden Bow (Left & Right plump loops + inner folds + center knot)
+            DrawEllipse(px, sz, sz, 92f, 196f, 38f, 22f, Palette.Hex("#FFCC29"), -26f, 5.0f, Palette.Hex("#7A3E00"));
+            DrawEllipse(px, sz, sz, 95f, 194f, 21f, 10f, Palette.Hex("#C96B00"), -24f);
+            DrawEllipse(px, sz, sz, 88f, 204f, 22f, 7f, new Color(1f, 0.98f, 0.82f, 0.72f), -26f);
+
+            DrawEllipse(px, sz, sz, 164f, 196f, 38f, 22f, Palette.Hex("#FFCC29"), 26f, 5.0f, Palette.Hex("#7A3E00"));
+            DrawEllipse(px, sz, sz, 161f, 194f, 21f, 10f, Palette.Hex("#C96B00"), 24f);
+            DrawEllipse(px, sz, sz, 168f, 204f, 22f, 7f, new Color(1f, 0.98f, 0.82f, 0.72f), 26f);
+
+            // Center plump bow knot
+            DrawRoundBox(px, sz, sz, 128f, 184f, 18f, 17f, 10f,
+                Palette.Hex("#FFF28C"), Palette.Hex("#E38C00"), 4.2f, Palette.Hex("#733D00"));
+            DrawCircle(px, sz, sz, 123f, 190f, 5.5f, new Color(1f, 1f, 1f, 0.80f));
+
+            // Joyful sparkle accent top-right
+            DrawStarSparkle(px, sz, 208f, 212f, 16f, Palette.Hex("#FFF8C4"));
+            DrawStarSparkle(px, sz, 48f, 186f, 11f, Palette.Hex("#FFF5B8"));
+
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.SetPixels(px);
+            return MakeSprite(key, tex);
+        }
+
+        /// <summary>
+        /// High-res 256x256 3D glossy Festive Gold Star &amp; Crimson Ribbon Medallion icon for the EVENTS bottom nav tab.
+        /// </summary>
+        public static Sprite GetNavEventsSprite()
+        {
+            const string key = "nav_events";
+            if (TryGet(key, out var s)) return s;
+
+            const int sz = 256;
+            var px = BlankPixels(sz, sz);
+
+            // Soft grounded shadow
+            DrawEllipse(px, sz, sz, 128f, 30f, 78f, 16f, new Color(0.03f, 0.07f, 0.16f, 0.34f));
+
+            // Twin crimson festival ribbon tails streaming below the medallion
+            var leftTail = new[]
+            {
+                new Vector2(82f, 106f), new Vector2(118f, 106f),
+                new Vector2(102f, 34f), new Vector2(82f, 52f), new Vector2(62f, 34f)
+            };
+            var rightTail = new[]
+            {
+                new Vector2(138f, 106f), new Vector2(174f, 106f),
+                new Vector2(194f, 34f), new Vector2(174f, 52f), new Vector2(154f, 34f)
+            };
+            DrawPolygon(px, sz, sz, leftTail, Palette.Hex("#E8203B"), 4.5f, Palette.Hex("#6B0615"));
+            DrawPolygon(px, sz, sz, rightTail, Palette.Hex("#D91832"), 4.5f, Palette.Hex("#6B0615"));
+
+            // Royal golden-rimmed crimson medallion disc behind the star
+            DrawCircle(px, sz, sz, 128f, 144f, 76f, Palette.Hex("#FFD238"), 5.5f, Palette.Hex("#7A3D00"));
+            DrawCircle(px, sz, sz, 128f, 144f, 65f, Palette.Hex("#E31B36"), 3.5f, Palette.Hex("#FFF3A6"));
+            // Inner upper glossy dome highlight on crimson disc
+            DrawEllipse(px, sz, sz, 128f, 174f, 44f, 18f, new Color(1f, 0.72f, 0.76f, 0.34f));
+
+            // Plump 3D Golden 5-Point Star centered inside medallion
+            Vector2[] BuildStar(float cx, float cy, float outerR, float innerR)
+            {
+                var pts = new Vector2[10];
+                for (int i = 0; i < 10; i++)
+                {
+                    float a = (90f + i * 36f) * Mathf.Deg2Rad;
+                    float r = (i % 2 == 0) ? outerR : innerR;
+                    pts[i] = new Vector2(cx + Mathf.Cos(a) * r, cy + Mathf.Sin(a) * r);
+                }
+                return pts;
+            }
+            // Star drop shadow
+            DrawPolygon(px, sz, sz, BuildStar(132f, 138f, 56f, 25f), new Color(0.32f, 0.02f, 0.07f, 0.45f));
+            // Main golden star body + crisp warm outline
+            DrawPolygon(px, sz, sz, BuildStar(128f, 146f, 56f, 25f), Palette.Hex("#FFB808"), 4.5f, Palette.Hex("#733700"));
+            // Bright luminous inner facet for 3D sculpted jewel feel
+            DrawPolygon(px, sz, sz, BuildStar(126f, 149f, 41f, 18f), Palette.Hex("#FFE959"));
+            DrawCircle(px, sz, sz, 118f, 160f, 11f, new Color(1f, 1f, 0.92f, 0.78f));
+
+            // Festive sparkles
+            DrawStarSparkle(px, sz, 206f, 208f, 16f, Palette.Hex("#FFF8C4"));
+            DrawStarSparkle(px, sz, 52f, 202f, 12f, Palette.Hex("#FFF5B8"));
+
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.SetPixels(px);
+            return MakeSprite(key, tex);
+        }
+
+        private static void DrawStarSparkle(Color[] px, int sz, float cx, float cy, float r, Color col)
+        {
+            var pts = new[]
+            {
+                new Vector2(cx, cy + r),
+                new Vector2(cx + r * 0.28f, cy + r * 0.28f),
+                new Vector2(cx + r, cy),
+                new Vector2(cx + r * 0.28f, cy - r * 0.28f),
+                new Vector2(cx, cy - r),
+                new Vector2(cx - r * 0.28f, cy - r * 0.28f),
+                new Vector2(cx - r, cy),
+                new Vector2(cx - r * 0.28f, cy + r * 0.28f)
+            };
+            DrawPolygon(px, sz, sz, pts, col);
         }
 
         public static Sprite GetEditPencilSprite()
@@ -1900,13 +2249,65 @@ namespace LudoVibe
             return MakeSprite(key, tex);
         }
 
-        // ==================== SNAKE & LADDER BOARD OVERLAY (512x512) ====================
+        // ==================== SNAKE & LADDER ROYAL CARVED BOARD FRAME & 1024px AAA OVERLAY ====================
+
+        public static Sprite GetSnakeBoardFrameSprite()
+        {
+            const string key = "snake_board_frame";
+            if (TryGet(key, out var s)) return s;
+
+            const int sz = 160;
+            const float radius = 26f;
+            var px = BlankPixels(sz, sz);
+
+            // Outer deep carved mahogany-walnut wooden border with warm top-to-bottom lighting
+            DrawRoundBox(px, sz, sz, sz * 0.5f, sz * 0.5f, sz * 0.5f - 2f, sz * 0.5f - 2f, radius,
+                Palette.Hex("#8B4314"), Palette.Hex("#471D05"), 3.2f, Palette.Hex("#260D02"));
+
+            // Gleaming beveled gold trim inlaid inside the wood bezel
+            DrawRoundBox(px, sz, sz, sz * 0.5f, sz * 0.5f, sz * 0.5f - 6.5f, sz * 0.5f - 6.5f, radius - 4f,
+                Palette.Hex("#FFE985"), Palette.Hex("#D18A08"), 1.6f, Palette.Hex("#FFF7C4"));
+
+            // Rich recessed inner warm-espresso shadow lip framing the 10x10 board cleanly
+            DrawRoundBox(px, sz, sz, sz * 0.5f, sz * 0.5f, sz * 0.5f - 11.5f, sz * 0.5f - 11.5f, radius - 8f,
+                Palette.Hex("#4B2007"), Palette.Hex("#2B1103"), 1.5f, Palette.Hex("#FFE37A"));
+
+            // Decorative golden corner rivets on the wooden bezel
+            float off = 11.5f;
+            Vector2[] rivets =
+            {
+                new Vector2(off, off),
+                new Vector2(sz - off, off),
+                new Vector2(off, sz - off),
+                new Vector2(sz - off, sz - off)
+            };
+            foreach (var rv in rivets)
+            {
+                DrawCircle(px, sz, sz, rv.x, rv.y, 4.2f, Palette.Hex("#FFF0A0"), 1.3f, Palette.Hex("#5E2B04"));
+                DrawCircle(px, sz, sz, rv.x - 1f, rv.y + 1f, 1.5f, Color.white);
+            }
+
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.SetPixels(px);
+            return MakeSprite(key, tex, new Vector4(36f, 36f, 36f, 36f));
+        }
+
+        private struct SnakePaletteSpec
+        {
+            public Color BaseCol;
+            public Color DarkBand;
+            public Color SpotCol;
+            public Color BellyCol;
+            public Color OutlineCol;
+            public Color EyeSclera;
+        }
 
         public static Sprite GetSnakeBoardOverlaySprite()
         {
             const string key = "snake_ladder_overlay";
             if (TryGet(key, out var s)) return s;
-            const int sz = 512;
+
+            const int sz = 1024;
             var px = BlankPixels(sz, sz);
 
             Vector2 CellPx(int tile)
@@ -1915,34 +2316,87 @@ namespace LudoVibe
                 return new Vector2(n.x * sz, n.y * sz);
             }
 
+            // 1) Draw ALL 7 3D-shaded carved bamboo/teak ladders (shadows first, then rungs + rails + rope lashings)
             foreach (var kv in SnakeLadderEngine.Ladders)
             {
                 Vector2 a = CellPx(kv.Key);
                 Vector2 b = CellPx(kv.Value);
-                Vector2 dir = b - a;
-                float len = dir.magnitude;
-                Vector2 perp = new Vector2(-dir.y, dir.x).normalized * 9f;
-
-                int rungs = Mathf.Max(3, Mathf.FloorToInt(len / 26f));
-                for (int i = 1; i < rungs; i++)
-                {
-                    Vector2 p = Vector2.Lerp(a, b, i / (float)rungs);
-                    DrawThickLine(px, sz, sz, p - perp, p + perp, 4.2f, Palette.Hex("#592804"));
-                    DrawThickLine(px, sz, sz, p - perp, p + perp, 2.3f, Palette.Hex("#F0A848"));
-                }
-
-                DrawThickLine(px, sz, sz, a - perp, b - perp, 5.2f, Palette.Hex("#4F2103"));
-                DrawThickLine(px, sz, sz, a - perp, b - perp, 2.9f, Palette.Hex("#CC7622"));
-                DrawThickLine(px, sz, sz, a + perp, b + perp, 5.2f, Palette.Hex("#4F2103"));
-                DrawThickLine(px, sz, sz, a + perp, b + perp, 2.9f, Palette.Hex("#CC7622"));
+                DrawIllustratedLadder(px, sz, a, b);
             }
 
-            (Color main, Color spot)[] snakeCols =
+            // 2) Draw ALL 7 sculpted 3D-shaded illustrated snakes with distinct jewel palettes
+            SnakePaletteSpec[] palettes =
             {
-                (Palette.Hex("#E81726"), Palette.Hex("#FF8F96")),
-                (Palette.Hex("#1E88E5"), Palette.Hex("#8CD4FF")),
-                (Palette.Hex("#00A878"), Palette.Hex("#7FFFD4")),
-                (Palette.Hex("#FFB400"), Palette.Hex("#FFF282"))
+                // 97 -> 78: Crimson Ruby Viper
+                new SnakePaletteSpec
+                {
+                    BaseCol    = Palette.Hex("#E82534"),
+                    DarkBand   = Palette.Hex("#8A0B18"),
+                    SpotCol    = Palette.Hex("#FFD15C"),
+                    BellyCol   = Palette.Hex("#FFE8B0"),
+                    OutlineCol = Palette.Hex("#38040A"),
+                    EyeSclera  = Palette.Hex("#FFFBE0")
+                },
+                // 95 -> 56: Royal Sapphire Cobra
+                new SnakePaletteSpec
+                {
+                    BaseCol    = Palette.Hex("#1E7CE8"),
+                    DarkBand   = Palette.Hex("#0B357A"),
+                    SpotCol    = Palette.Hex("#7CE8FF"),
+                    BellyCol   = Palette.Hex("#D6F4FF"),
+                    OutlineCol = Palette.Hex("#05173B"),
+                    EyeSclera  = Palette.Hex("#FFFDE8")
+                },
+                // 88 -> 74: Emerald Jungle Mamba
+                new SnakePaletteSpec
+                {
+                    BaseCol    = Palette.Hex("#18B856"),
+                    DarkBand   = Palette.Hex("#085C28"),
+                    SpotCol    = Palette.Hex("#B8FF52"),
+                    BellyCol   = Palette.Hex("#E4FFB8"),
+                    OutlineCol = Palette.Hex("#042912"),
+                    EyeSclera  = Palette.Hex("#FFFBE0")
+                },
+                // 62 -> 19: Golden Sun Python
+                new SnakePaletteSpec
+                {
+                    BaseCol    = Palette.Hex("#F5A608"),
+                    DarkBand   = Palette.Hex("#994600"),
+                    SpotCol    = Palette.Hex("#FFF18A"),
+                    BellyCol   = Palette.Hex("#FFF6CC"),
+                    OutlineCol = Palette.Hex("#421A00"),
+                    EyeSclera  = Palette.Hex("#FFFFFF")
+                },
+                // 54 -> 34: Royal Amethyst Viper
+                new SnakePaletteSpec
+                {
+                    BaseCol    = Palette.Hex("#9A32EB"),
+                    DarkBand   = Palette.Hex("#4A0D80"),
+                    SpotCol    = Palette.Hex("#F29CFF"),
+                    BellyCol   = Palette.Hex("#F7DCFF"),
+                    OutlineCol = Palette.Hex("#240442"),
+                    EyeSclera  = Palette.Hex("#FFFBE6")
+                },
+                // 36 -> 16: Turquoise Reef Snake
+                new SnakePaletteSpec
+                {
+                    BaseCol    = Palette.Hex("#00A8B8"),
+                    DarkBand   = Palette.Hex("#004D5C"),
+                    SpotCol    = Palette.Hex("#78FFF2"),
+                    BellyCol   = Palette.Hex("#D4FFF9"),
+                    OutlineCol = Palette.Hex("#00242E"),
+                    EyeSclera  = Palette.Hex("#FFFCE0")
+                },
+                // 25 -> 17: Coral Flame Snake
+                new SnakePaletteSpec
+                {
+                    BaseCol    = Palette.Hex("#FF5E2B"),
+                    DarkBand   = Palette.Hex("#A32208"),
+                    SpotCol    = Palette.Hex("#FFE066"),
+                    BellyCol   = Palette.Hex("#FFEDD1"),
+                    OutlineCol = Palette.Hex("#450C02"),
+                    EyeSclera  = Palette.Hex("#FFFCE8")
+                }
             };
 
             int sIdx = 0;
@@ -1950,36 +2404,501 @@ namespace LudoVibe
             {
                 Vector2 p0 = CellPx(kv.Key);
                 Vector2 p3 = CellPx(kv.Value);
-                Vector2 d = p3 - p0;
-                Vector2 p1 = p0 + d * 0.25f + new Vector2(-d.y, d.x) * 0.24f;
-                Vector2 p2 = p0 + d * 0.75f + new Vector2(d.y, -d.x) * 0.24f;
-                var (main, spot) = snakeCols[sIdx++ % snakeCols.Length];
-
-                const int segs = 28;
-                Vector2 prev = p0;
-                for (int i = 1; i <= segs; i++)
-                {
-                    float t = i / (float)segs;
-                    float omt = 1f - t;
-                    Vector2 cur = omt * omt * omt * p0 + 3f * omt * omt * t * p1 + 3f * omt * t * t * p2 + t * t * t * p3;
-                    float widthMul = Mathf.Lerp(1.0f, 0.52f, t);
-                    DrawThickLine(px, sz, sz, prev, cur, 10.5f * widthMul, Palette.BoardBorder);
-                    DrawThickLine(px, sz, sz, prev, cur, 7.2f * widthMul, main);
-                    if (i % 3 == 1)
-                        DrawCircle(px, sz, sz, cur.x, cur.y, 3.2f * widthMul, spot);
-                    prev = cur;
-                }
-
-                DrawCircle(px, sz, sz, p0.x, p0.y, 11.5f, main, 2.5f, Palette.BoardBorder);
-                DrawCircle(px, sz, sz, p0.x - 4f, p0.y + 3.5f, 3.3f, Color.white);
-                DrawCircle(px, sz, sz, p0.x - 4f, p0.y + 3.5f, 1.6f, Color.black);
-                DrawCircle(px, sz, sz, p0.x + 4f, p0.y + 3.5f, 3.3f, Color.white);
-                DrawCircle(px, sz, sz, p0.x + 4f, p0.y + 3.5f, 1.6f, Color.black);
+                DrawIllustratedSnake(px, sz, kv.Key, kv.Value, p0, p3, palettes[sIdx++ % palettes.Length]);
             }
 
             var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
             tex.SetPixels(px);
             return MakeSprite(key, tex);
+        }
+
+        private static void DrawIllustratedLadder(Color[] px, int sz, Vector2 a, Vector2 b)
+        {
+            Vector2 diff = b - a;
+            float len = diff.magnitude;
+            if (len < 1f) return;
+            Vector2 dir = diff / len;
+            Vector2 perpUnit = new Vector2(-dir.y, dir.x);
+            float halfWidth = 22f;
+            Vector2 railOffset = perpUnit * halfWidth;
+
+            // Trim ladder endpoints slightly inside tile centers so tile numbers stay readable
+            Vector2 aTrim = a - dir * 6f;
+            Vector2 bTrim = b + dir * 6f;
+            Vector2 leftA = aTrim - railOffset;
+            Vector2 leftB = bTrim - railOffset;
+            Vector2 rightA = aTrim + railOffset;
+            Vector2 rightB = bTrim + railOffset;
+
+            int rungs = Mathf.Max(3, Mathf.RoundToInt(len / 44f));
+            Vector2 shadowOff = new Vector2(8f, -10f);
+
+            // Pass 1: Soft grounded cast shadows under rungs & rails
+            for (int i = 1; i < rungs; i++)
+            {
+                float f = i / (float)rungs;
+                Vector2 p = Vector2.Lerp(aTrim, bTrim, f);
+                DrawSoftShadowSegment(px, sz, p - railOffset + shadowOff, p + railOffset + shadowOff, 8.5f, 0.25f);
+            }
+            DrawSoftShadowSegment(px, sz, leftA + shadowOff, leftB + shadowOff, 10.5f, 0.28f);
+            DrawSoftShadowSegment(px, sz, rightA + shadowOff, rightB + shadowOff, 10.5f, 0.28f);
+
+            Color woodHi = Palette.Hex("#FFE29A");
+            Color woodMid = Palette.Hex("#CC7924");
+            Color woodDark = Palette.Hex("#6B3108");
+            Color woodInk = Palette.Hex("#2E1202");
+
+            Color rungHi = Palette.Hex("#FFEAAD");
+            Color rungMid = Palette.Hex("#DE9235");
+            Color rungDark = Palette.Hex("#7D3B0B");
+
+            // Pass 2: 3D cylindrical wooden rungs
+            for (int i = 1; i < rungs; i++)
+            {
+                float f = i / (float)rungs;
+                Vector2 p = Vector2.Lerp(aTrim, bTrim, f);
+                DrawShadedWoodCylinder(px, sz, p - railOffset, p + railOffset, 6.2f, rungHi, rungMid, rungDark, woodInk, 2.2f);
+            }
+
+            // Pass 3: 3D cylindrical teak side rails (over rung ends)
+            DrawShadedWoodCylinder(px, sz, leftA, leftB, 8.2f, woodHi, woodMid, woodDark, woodInk, 2.5f);
+            DrawShadedWoodCylinder(px, sz, rightA, rightB, 8.2f, woodHi, woodMid, woodDark, woodInk, 2.5f);
+
+            // Pass 4: Golden rope lashings at every rung/rail joint for tactile adventure craft
+            Color ropeHi = Palette.Hex("#FFF0A6");
+            Color ropeMid = Palette.Hex("#D99B26");
+            Color ropeInk = Palette.Hex("#4A2604");
+            for (int i = 1; i < rungs; i++)
+            {
+                float f = i / (float)rungs;
+                Vector2 p = Vector2.Lerp(aTrim, bTrim, f);
+                DrawRopeLashing(px, sz, p - railOffset, dir, perpUnit, ropeHi, ropeMid, ropeInk);
+                DrawRopeLashing(px, sz, p + railOffset, dir, perpUnit, ropeHi, ropeMid, ropeInk);
+            }
+        }
+
+        private static void DrawSoftShadowSegment(Color[] px, int sz, Vector2 a, Vector2 b, float radius, float maxAlpha)
+        {
+            float pad = radius + 8f;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, b.x) - pad));
+            int x1 = Mathf.Min(sz - 1, Mathf.CeilToInt(Mathf.Max(a.x, b.x) + pad));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, b.y) - pad));
+            int y1 = Mathf.Min(sz - 1, Mathf.CeilToInt(Mathf.Max(a.y, b.y) + pad));
+
+            Vector2 ba = b - a;
+            float baDot = Mathf.Max(0.0001f, Vector2.Dot(ba, ba));
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    float pax = x - a.x, pay = y - a.y;
+                    float h = Mathf.Clamp01((pax * ba.x + pay * ba.y) / baDot);
+                    float dx = pax - ba.x * h, dy = pay - ba.y * h;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (dist < pad)
+                    {
+                        float falloff = Mathf.Clamp01(1f - dist / pad);
+                        float alpha = falloff * falloff * maxAlpha;
+                        BlendPixel(px, sz, sz, x, y, new Color(0.05f, 0.08f, 0.14f, alpha));
+                    }
+                }
+            }
+        }
+
+        private static void DrawShadedWoodCylinder(
+            Color[] px, int sz, Vector2 a, Vector2 b, float radius,
+            Color hiCol, Color midCol, Color darkCol, Color inkCol, float outlineW)
+        {
+            Vector2 ba = b - a;
+            float len = ba.magnitude;
+            if (len < 0.1f) return;
+            Vector2 dir = ba / len;
+            Vector2 perp = new Vector2(-dir.y, dir.x);
+            Vector2 light2D = new Vector2(-0.55f, 0.83f).normalized;
+
+            float reach = radius + outlineW + 2f;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, b.x) - reach));
+            int x1 = Mathf.Min(sz - 1, Mathf.CeilToInt(Mathf.Max(a.x, b.x) + reach));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, b.y) - reach));
+            int y1 = Mathf.Min(sz - 1, Mathf.CeilToInt(Mathf.Max(a.y, b.y) + reach));
+
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    float pax = x - a.x, pay = y - a.y;
+                    float proj = Mathf.Clamp(pax * dir.x + pay * dir.y, 0f, len);
+                    float cx = a.x + dir.x * proj;
+                    float cy = a.y + dir.y * proj;
+                    float dx = x - cx, dy = y - cy;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float sdf = dist - radius;
+                    if (sdf >= outlineW + 1f) continue;
+
+                    // Signed lateral coord across the cylinder for 3D cylindrical shading
+                    float u = Mathf.Clamp((dx * perp.x + dy * perp.y) / Mathf.Max(0.5f, radius), -1f, 1f);
+                    float nz = Mathf.Sqrt(Mathf.Max(0f, 1f - u * u));
+                    float ndotl = Mathf.Clamp01((perp.x * u * light2D.x + perp.y * u * light2D.y) * 0.72f + nz * 0.72f);
+
+                    // Subtle longitudinal wood grain + specular sheen
+                    float grain = Mathf.Sin(u * 10f + Mathf.Sin(proj * 0.06f) * 2.2f) * 0.045f;
+                    float lit = Mathf.Clamp01(ndotl + grain);
+
+                    Color wood = lit < 0.5f
+                        ? Color.Lerp(darkCol, midCol, lit * 2f)
+                        : Color.Lerp(midCol, hiCol, (lit - 0.5f) * 2f);
+
+                    float spec = Mathf.Pow(Mathf.Clamp01(ndotl), 9f) * 0.35f;
+                    wood = Color.Lerp(wood, Color.white, spec);
+
+                    // Blend fill vs crisp dark wood outline
+                    if (sdf <= -0.5f)
+                    {
+                        BlendPixel(px, sz, sz, x, y, wood);
+                    }
+                    else
+                    {
+                        float outAlpha = Mathf.Clamp01(0.5f - (sdf - outlineW));
+                        float fillMix = Mathf.Clamp01(0.5f - sdf);
+                        Color c = Color.Lerp(inkCol, wood, fillMix);
+                        c.a = outAlpha;
+                        BlendPixel(px, sz, sz, x, y, c);
+                    }
+                }
+            }
+        }
+
+        private static void DrawRopeLashing(
+            Color[] px, int sz, Vector2 center, Vector2 railDir, Vector2 rungDir,
+            Color hiCol, Color midCol, Color inkCol)
+        {
+            Vector2 d1 = (railDir * 0.7f + rungDir * 0.7f).normalized * 11f;
+            Vector2 d2 = (railDir * 0.7f - rungDir * 0.7f).normalized * 11f;
+            DrawThickLine(px, sz, sz, center - d1, center + d1, 3.6f, inkCol);
+            DrawThickLine(px, sz, sz, center - d1, center + d1, 2.0f, midCol);
+            DrawThickLine(px, sz, sz, center - d2, center + d2, 3.6f, inkCol);
+            DrawThickLine(px, sz, sz, center - d2, center + d2, 2.1f, hiCol);
+        }
+
+        /// <summary>GLSL-style Hermite smoothstep between edge0 and edge1 (handles ascending or descending edges).</summary>
+        private static float SmoothEdge(float edge0, float edge1, float x)
+        {
+            float denom = edge1 - edge0;
+            if (Mathf.Abs(denom) < 0.00001f) return x >= edge1 ? 1f : 0f;
+            float t = Mathf.Clamp01((x - edge0) / denom);
+            return t * t * (3f - 2f * t);
+        }
+
+        private static void DrawIllustratedSnake(
+            Color[] px, int sz, int headTile, int tailTile, Vector2 p0, Vector2 p3, SnakePaletteSpec pal)
+        {
+            // Sample 112-segment high-density spine with precomputed arc length & anatomical taper
+            const int N = 112;
+            var pts = new Vector2[N + 1];
+            var arcLen = new float[N + 1];
+            var radii = new float[N + 1];
+
+            float totalLen = 0f;
+            float baseBodyRadius = Mathf.Clamp((p3 - p0).magnitude * 0.056f, 15.0f, 20.5f);
+
+            for (int i = 0; i <= N; i++)
+            {
+                float t = i / (float)N;
+                pts[i] = SnakeLadderEngine.EvaluateSnakePoint(headTile, tailTile, p0, p3, t);
+                if (i > 0) totalLen += Vector2.Distance(pts[i - 1], pts[i]);
+                arcLen[i] = totalLen;
+
+                // Anatomical reptile taper: sleek neck -> muscular mid-body -> pointed whip tail
+                float taper;
+                if (t < 0.12f)
+                    taper = Mathf.Lerp(0.76f, 1.04f, t / 0.12f);
+                else if (t < 0.55f)
+                    taper = Mathf.Lerp(1.04f, 0.90f, (t - 0.12f) / 0.43f);
+                else
+                    taper = Mathf.Lerp(0.90f, 0.13f, Mathf.Pow((t - 0.55f) / 0.45f, 1.15f));
+
+                radii[i] = baseBodyRadius * taper;
+            }
+
+            // Compute tight pixel bounding box for fast per-pixel continuous SDF rendering
+            float minX = sz, maxX = 0f, minY = sz, maxY = 0f;
+            for (int i = 0; i <= N; i++)
+            {
+                if (pts[i].x < minX) minX = pts[i].x;
+                if (pts[i].x > maxX) maxX = pts[i].x;
+                if (pts[i].y < minY) minY = pts[i].y;
+                if (pts[i].y > maxY) maxY = pts[i].y;
+            }
+            float pad = baseBodyRadius + 24f;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(minX - pad));
+            int x1 = Mathf.Min(sz - 1, Mathf.CeilToInt(maxX + pad));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(minY - pad));
+            int y1 = Mathf.Min(sz - 1, Mathf.CeilToInt(maxY + pad));
+
+            Vector2 shadowOff = new Vector2(8f, -10f);
+            Vector2 light2D = new Vector2(-0.55f, 0.83f).normalized;
+            const float outlineW = 3.2f;
+
+            // Pass 1: Continuous soft cast drop shadow along entire sinuous body
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    float sx = x - shadowOff.x;
+                    float sy = y - shadowOff.y;
+                    float bestSdf = 9999f;
+                    for (int i = 0; i < N; i++)
+                    {
+                        Vector2 a = pts[i];
+                        Vector2 b = pts[i + 1];
+                        float bax = b.x - a.x, bay = b.y - a.y;
+                        float baDot = bax * bax + bay * bay;
+                        float h = baDot > 0.0001f ? Mathf.Clamp01(((sx - a.x) * bax + (sy - a.y) * bay) / baDot) : 0f;
+                        float dx = (sx - a.x) - bax * h;
+                        float dy = (sy - a.y) - bay * h;
+                        float r = radii[i] + (radii[i + 1] - radii[i]) * h;
+                        float sdf = Mathf.Sqrt(dx * dx + dy * dy) - r;
+                        if (sdf < bestSdf) bestSdf = sdf;
+                    }
+                    if (bestSdf < 12f)
+                    {
+                        float aSoft = Mathf.Clamp01((12f - bestSdf) / 14f);
+                        BlendPixel(px, sz, sz, x, y, new Color(0.04f, 0.07f, 0.12f, aSoft * aSoft * 0.28f));
+                    }
+                }
+            }
+
+            // Pass 2: Seamless 3D-shaded continuous reptile body with diamond/chevron scales & glossy ridge
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    float bestSdf = 9999f;
+                    float bestU = 0f;
+                    float bestArc = 0f;
+                    float bestNormX = 0f, bestNormY = 1f;
+
+                    for (int i = 0; i < N; i++)
+                    {
+                        Vector2 a = pts[i];
+                        Vector2 b = pts[i + 1];
+                        float bax = b.x - a.x, bay = b.y - a.y;
+                        float baDot = bax * bax + bay * bay;
+                        float h = baDot > 0.0001f ? Mathf.Clamp01(((x - a.x) * bax + (y - a.y) * bay) / baDot) : 0f;
+                        float dx = (x - a.x) - bax * h;
+                        float dy = (y - a.y) - bay * h;
+                        float r = radii[i] + (radii[i + 1] - radii[i]) * h;
+                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                        float sdf = dist - r;
+                        if (sdf < bestSdf)
+                        {
+                            bestSdf = sdf;
+                            float segLen = Mathf.Sqrt(Mathf.Max(0.0001f, baDot));
+                            float nx = -bay / segLen;
+                            float ny = bax / segLen;
+                            bestNormX = nx;
+                            bestNormY = ny;
+                            bestU = Mathf.Clamp((dx * nx + dy * ny) / Mathf.Max(0.5f, r), -1f, 1f);
+                            bestArc = arcLen[i] + (arcLen[i + 1] - arcLen[i]) * h;
+                        }
+                    }
+
+                    if (bestSdf >= outlineW + 1f) continue;
+
+                    // 3D cylindrical surface normal -> studio top-left key light + glossy sheen
+                    float nz = Mathf.Sqrt(Mathf.Max(0f, 1f - bestU * bestU));
+                    float ndotl = Mathf.Clamp01((bestNormX * bestU * light2D.x + bestNormY * bestU * light2D.y) * 0.65f + nz * 0.78f);
+
+                    // Chevron / diamond saddle markings along the spine (true GLSL-style smoothstep!)
+                    float bandWave = Mathf.Sin(bestArc * 0.17f - Mathf.Abs(bestU) * 1.85f);
+                    float bandMask = SmoothEdge(0.12f, 0.56f, bandWave);
+
+                    // Luminous dorsal diamond spots down the center ridge
+                    float spotWave = Mathf.Cos(bestArc * 0.17f);
+                    float spotMask = SmoothEdge(0.42f, 0.78f, spotWave) * SmoothEdge(0.48f, 0.18f, Mathf.Abs(bestU));
+
+                    // Ribbed cream ventral belly peeking cleanly along the lower body edge
+                    float bellyMask = SmoothEdge(-0.48f, -0.78f, bestU);
+                    float bellyRib = 0.86f + 0.14f * Mathf.Sin(bestArc * 0.46f);
+
+                    // Subtle micro-scale diamond shimmer
+                    float microScale = Mathf.Sin(bestArc * 0.58f + bestU * 8.0f) * Mathf.Sin(bestArc * 0.58f - bestU * 8.0f) * 0.055f;
+
+                    Color bodyCol = Color.Lerp(pal.BaseCol, pal.DarkBand, bandMask * 0.78f);
+                    bodyCol = Color.Lerp(bodyCol, pal.SpotCol, spotMask * 0.88f);
+                    bodyCol = Color.Lerp(bodyCol, pal.BellyCol * bellyRib, bellyMask * 0.92f);
+
+                    // Apply 3D shading + crisp wet-scale highlight
+                    float shade = Mathf.Clamp01(0.52f + ndotl * 0.64f + microScale);
+                    bodyCol.r = Mathf.Clamp01(bodyCol.r * shade);
+                    bodyCol.g = Mathf.Clamp01(bodyCol.g * shade);
+                    bodyCol.b = Mathf.Clamp01(bodyCol.b * shade);
+
+                    float spec = Mathf.Pow(Mathf.Clamp01(ndotl), 11f) * 0.44f;
+                    bodyCol = Color.Lerp(bodyCol, Color.white, spec);
+                    bodyCol.a = 1f;
+
+                    if (bestSdf <= -0.5f)
+                    {
+                        BlendPixel(px, sz, sz, x, y, bodyCol);
+                    }
+                    else
+                    {
+                        float outAlpha = Mathf.Clamp01(0.5f - (bestSdf - outlineW));
+                        float fillMix = Mathf.Clamp01(0.5f - bestSdf);
+                        Color c = Color.Lerp(pal.OutlineCol, bodyCol, fillMix);
+                        c.a = outAlpha;
+                        BlendPixel(px, sz, sz, x, y, c);
+                    }
+                }
+            }
+
+            // Pass 3: Sculpted tangent-aligned reptile head kept safely inside board edges (never clipped on row 9!)
+            Vector2 neckDir = (pts[4] - pts[0]).normalized;
+            if (neckDir.sqrMagnitude < 0.001f) neckDir = Vector2.down;
+            Vector2 headFwd = -neckDir;
+
+            // Keep top-row heads (tiles 91..100) comfortably inside the top border so snout + forked tongue never clip
+            Vector2 headCenter = p0;
+            if (headTile >= 91)
+            {
+                headCenter = p0 + new Vector2(8f, -14f);
+                headFwd = (headFwd + new Vector2(0.45f, -0.55f)).normalized;
+            }
+            DrawSculptedSnakeHead(px, sz, headCenter, headFwd, baseBodyRadius, pal);
+        }
+
+        private static void DrawSculptedSnakeHead(
+            Color[] px, int sz, Vector2 center, Vector2 fwd, float bodyRadius, SnakePaletteSpec pal)
+        {
+            Vector2 right = new Vector2(fwd.y, -fwd.x);
+            float headLen = bodyRadius * 1.48f;
+            float headHalfW = bodyRadius * 1.18f;
+            Vector2 light2D = new Vector2(-0.55f, 0.83f).normalized;
+
+            // 1) Forked bright crimson tongue extending gracefully out the front of the snout
+            Vector2 snoutTip = center + fwd * (headLen * 0.86f);
+            Vector2 tongueSplit = snoutTip + fwd * (bodyRadius * 0.50f);
+            Vector2 forkL = tongueSplit + (fwd * 0.72f - right * 0.68f) * (bodyRadius * 0.38f);
+            Vector2 forkR = tongueSplit + (fwd * 0.72f + right * 0.68f) * (bodyRadius * 0.38f);
+            Color tongueInk = Palette.Hex("#5E0410");
+            Color tongueRed = Palette.Hex("#FF2442");
+            DrawThickLine(px, sz, sz, snoutTip, tongueSplit, 3.4f, tongueInk);
+            DrawThickLine(px, sz, sz, tongueSplit, forkL, 2.8f, tongueInk);
+            DrawThickLine(px, sz, sz, tongueSplit, forkR, 2.8f, tongueInk);
+            DrawThickLine(px, sz, sz, snoutTip, tongueSplit, 1.9f, tongueRed);
+            DrawThickLine(px, sz, sz, tongueSplit, forkL, 1.4f, tongueRed);
+            DrawThickLine(px, sz, sz, tongueSplit, forkR, 1.4f, tongueRed);
+
+            // 2) Sculpted pear/diamond viper head SDF in head-local coordinates (ly = forward, lx = lateral)
+            float reach = headLen + 20f;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(center.x - reach));
+            int x1 = Mathf.Min(sz - 1, Mathf.CeilToInt(center.x + reach));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(center.y - reach));
+            int y1 = Mathf.Min(sz - 1, Mathf.CeilToInt(center.y + reach));
+
+            Vector2 shadowOff = new Vector2(7f, -9f);
+            const float outlineW = 3.0f;
+
+            // Head cast shadow + sculpted 3D fill in rich matching jewel BaseCol
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    float sdx = (x - shadowOff.x) - center.x;
+                    float sdy = (y - shadowOff.y) - center.y;
+                    float slx = sdx * right.x + sdy * right.y;
+                    float sly = sdx * fwd.x + sdy * fwd.y;
+                    float sSdf = SdfSnakeHeadLocal(slx, sly, headHalfW, headLen);
+                    if (sSdf < 10f)
+                    {
+                        float sa = Mathf.Clamp01((10f - sSdf) / 12f);
+                        BlendPixel(px, sz, sz, x, y, new Color(0.04f, 0.07f, 0.12f, sa * sa * 0.28f));
+                    }
+
+                    float dx = x - center.x;
+                    float dy = y - center.y;
+                    float lx = dx * right.x + dy * right.y;
+                    float ly = dx * fwd.x + dy * fwd.y;
+                    float sdf = SdfSnakeHeadLocal(lx, ly, headHalfW, headLen);
+                    if (sdf >= outlineW + 1f) continue;
+
+                    // 3D domed head lighting + subtle dark cheek shading + sleek forehead diamond jewel!
+                    float nx = Mathf.Clamp(lx / headHalfW, -1f, 1f);
+                    float ny = Mathf.Clamp(ly / headLen, -1f, 1f);
+                    float nz = Mathf.Sqrt(Mathf.Max(0.08f, 1f - Mathf.Min(0.92f, nx * nx * 0.70f + ny * ny * 0.50f)));
+                    Vector2 wN = right * nx + fwd * ny;
+                    float ndotl = Mathf.Clamp01(Vector2.Dot(wN, light2D) * 0.52f + nz * 0.82f);
+
+                    float rimDark = SmoothEdge(0.45f, 0.95f, Mathf.Abs(nx));
+                    float crownDist = Mathf.Abs(lx) * 1.55f + Mathf.Abs(ly + headLen * 0.14f) * 0.95f;
+                    float crownMask = SmoothEdge(bodyRadius * 0.52f, bodyRadius * 0.28f, crownDist);
+
+                    Color col = Color.Lerp(pal.BaseCol, pal.DarkBand, rimDark * 0.45f);
+                    col = Color.Lerp(col, pal.SpotCol, crownMask * 0.85f);
+                    float shade = Mathf.Clamp01(0.56f + ndotl * 0.58f);
+                    col.r = Mathf.Clamp01(col.r * shade);
+                    col.g = Mathf.Clamp01(col.g * shade);
+                    col.b = Mathf.Clamp01(col.b * shade);
+                    float spec = Mathf.Pow(Mathf.Clamp01(ndotl), 10f) * 0.38f;
+                    col = Color.Lerp(col, Color.white, spec);
+                    col.a = 1f;
+
+                    if (sdf <= -0.5f)
+                    {
+                        BlendPixel(px, sz, sz, x, y, col);
+                    }
+                    else
+                    {
+                        float outAlpha = Mathf.Clamp01(0.5f - (sdf - outlineW));
+                        float fillMix = Mathf.Clamp01(0.5f - sdf);
+                        Color c = Color.Lerp(pal.OutlineCol, col, fillMix);
+                        c.a = outAlpha;
+                        BlendPixel(px, sz, sz, x, y, c);
+                    }
+                }
+            }
+
+            // 3) Two cute dark nostrils near the snout tip
+            Vector2 nL = center + fwd * (headLen * 0.62f) - right * (headHalfW * 0.22f);
+            Vector2 nR = center + fwd * (headLen * 0.62f) + right * (headHalfW * 0.22f);
+            DrawCircle(px, sz, sz, nL.x, nL.y, 2.2f, pal.OutlineCol);
+            DrawCircle(px, sz, sz, nR.x, nR.y, 2.2f, pal.OutlineCol);
+
+            // 4) Large expressive glossy cartoon reptile eyes with brow rim & twin white catchlights
+            float eyeFwd = headLen * 0.14f;
+            float eyeSide = headHalfW * 0.56f;
+            float eyeRadius = bodyRadius * 0.42f;
+            Vector2 eyeLeft = center + fwd * eyeFwd - right * eyeSide;
+            Vector2 eyeRight = center + fwd * eyeFwd + right * eyeSide;
+
+            void DrawEye(Vector2 ePos)
+            {
+                // Soft raised socket rim
+                DrawCircle(px, sz, sz, ePos.x, ePos.y, eyeRadius + 2.5f, pal.DarkBand, 1.5f, pal.OutlineCol);
+                // Bright warm sclera
+                DrawCircle(px, sz, sz, ePos.x, ePos.y, eyeRadius, pal.EyeSclera, 1.8f, pal.OutlineCol);
+                // Glossy dark pupil looking forward toward snout
+                Vector2 pupilPos = ePos + fwd * (eyeRadius * 0.22f);
+                DrawCircle(px, sz, sz, pupilPos.x, pupilPos.y, eyeRadius * 0.54f, Palette.Hex("#14121C"));
+                // Twin studio catchlights for life & charm
+                Vector2 catch1 = pupilPos + new Vector2(-eyeRadius * 0.22f, eyeRadius * 0.24f);
+                Vector2 catch2 = pupilPos + new Vector2(eyeRadius * 0.20f, -eyeRadius * 0.20f);
+                DrawCircle(px, sz, sz, catch1.x, catch1.y, eyeRadius * 0.24f, Color.white);
+                DrawCircle(px, sz, sz, catch2.x, catch2.y, eyeRadius * 0.11f, new Color(1f, 1f, 1f, 0.85f));
+            }
+            DrawEye(eyeLeft);
+            DrawEye(eyeRight);
+        }
+
+        private static float SdfSnakeHeadLocal(float lx, float ly, float halfW, float headLen)
+        {
+            // Asymmetric viper head: plump cheeks near back (-0.25*headLen), gently tapered rounded snout forward (+headLen)
+            float t = Mathf.Clamp((ly + headLen * 0.55f) / (headLen * 1.55f), 0f, 1f);
+            float localHalfW = halfW * Mathf.Lerp(1.06f, 0.56f, Mathf.Pow(t, 1.25f));
+            float nx = lx / Mathf.Max(1f, localHalfW);
+            float ny = (ly - headLen * 0.12f) / (headLen * 0.88f);
+            return (Mathf.Sqrt(nx * nx + ny * ny) - 1f) * ((localHalfW + headLen * 0.88f) * 0.5f);
         }
 
         // ==================== LIVEOPS POPUP HERO ARTWORKS ====================
@@ -2104,6 +3023,267 @@ namespace LudoVibe
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
             tex.SetPixels(px);
             return MakeSprite(key, tex);
+        }
+
+        // ==================== COUNTRY FLAG BADGES (SETTINGS LANGUAGE PICKER) ====================
+
+        public static Sprite GetCountryFlagSprite(string countryIso)
+        {
+            string iso = string.IsNullOrWhiteSpace(countryIso) ? "US" : countryIso.Trim().ToUpperInvariant();
+            string key = "country_flag_" + iso;
+            if (TryGet(key, out var s)) return s;
+
+            const int w = 96, h = 64;
+            var px = BlankPixels(w, h);
+
+            // Paint base flag artwork across the interior rectangle (clipped to crisp rounded corners below)
+            for (int y = 0; y < h; y++)
+            {
+                float ny = y / (float)(h - 1); // 0 = bottom, 1 = top
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = x / (float)(w - 1);
+                    px[y * w + x] = SampleCountryFlagColor(iso, nx, ny);
+                }
+            }
+
+            // Crisp iconic emblems (India Ashoka Chakra, Pakistan/Turkey crescents, Brazil globe, Mexico/Spain/Egypt crest, Japan/Bangladesh disc, Korea Taegeuk, China/USA/Vietnam/Philippines stars)
+            switch (iso)
+            {
+                case "IN":
+                    DrawRing(px, w, h, w * 0.5f, h * 0.5f, 8.2f, 2.2f, Palette.Hex("#0B2D8A"));
+                    DrawCircle(px, w, h, w * 0.5f, h * 0.5f, 2.2f, Palette.Hex("#0B2D8A"));
+                    break;
+                case "JP":
+                    DrawCircle(px, w, h, w * 0.5f, h * 0.5f, 17f, Palette.Hex("#BC002D"));
+                    break;
+                case "BD":
+                    DrawCircle(px, w, h, w * 0.44f, h * 0.5f, 17f, Palette.Hex("#F42A41"));
+                    break;
+                case "PK":
+                    DrawCircle(px, w, h, w * 0.62f, h * 0.5f, 14f, Color.white);
+                    DrawCircle(px, w, h, w * 0.66f, h * 0.53f, 11.5f, Palette.Hex("#01411C"));
+                    DrawCircle(px, w, h, w * 0.72f, h * 0.58f, 3.6f, Color.white);
+                    break;
+                case "TR":
+                    DrawCircle(px, w, h, w * 0.42f, h * 0.5f, 14.5f, Color.white);
+                    DrawCircle(px, w, h, w * 0.46f, h * 0.5f, 11.8f, Palette.Hex("#E30A17"));
+                    DrawCircle(px, w, h, w * 0.59f, h * 0.5f, 4.4f, Color.white);
+                    break;
+                case "BR":
+                    DrawPolygon(px, w, h, new[]
+                    {
+                        new Vector2(w * 0.5f, h * 0.88f),
+                        new Vector2(w * 0.88f, h * 0.5f),
+                        new Vector2(w * 0.5f, h * 0.12f),
+                        new Vector2(w * 0.12f, h * 0.5f)
+                    }, Palette.Hex("#FFDF00"));
+                    DrawCircle(px, w, h, w * 0.5f, h * 0.5f, 13.5f, Palette.Hex("#002776"));
+                    DrawThickLine(px, w, h, new Vector2(w * 0.37f, h * 0.53f), new Vector2(w * 0.63f, h * 0.47f), 2.8f, Color.white);
+                    break;
+                case "KR":
+                    DrawCircle(px, w, h, w * 0.5f, h * 0.5f, 15f, Palette.Hex("#0047A0"));
+                    for (int y = h / 2; y < h; y++)
+                    {
+                        for (int x = 0; x < w; x++)
+                        {
+                            float dx = x - w * 0.5f;
+                            float dy = y - h * 0.5f;
+                            if (dx * dx + dy * dy <= 15f * 15f)
+                                px[y * w + x] = Palette.Hex("#CD2E3A");
+                        }
+                    }
+                    DrawThickLine(px, w, h, new Vector2(18, 48), new Vector2(28, 56), 2.5f, Color.black);
+                    DrawThickLine(px, w, h, new Vector2(68, 56), new Vector2(78, 48), 2.5f, Color.black);
+                    DrawThickLine(px, w, h, new Vector2(18, 16), new Vector2(28, 8), 2.5f, Color.black);
+                    DrawThickLine(px, w, h, new Vector2(68, 8), new Vector2(78, 16), 2.5f, Color.black);
+                    break;
+                case "CN":
+                    DrawCircle(px, w, h, 22f, 44f, 8.2f, Palette.Hex("#FFDE00"));
+                    DrawCircle(px, w, h, 35f, 52f, 2.8f, Palette.Hex("#FFDE00"));
+                    DrawCircle(px, w, h, 39f, 45f, 2.8f, Palette.Hex("#FFDE00"));
+                    DrawCircle(px, w, h, 38f, 37f, 2.8f, Palette.Hex("#FFDE00"));
+                    DrawCircle(px, w, h, 33f, 32f, 2.8f, Palette.Hex("#FFDE00"));
+                    break;
+                case "VN":
+                    DrawCircle(px, w, h, w * 0.5f, h * 0.5f, 12.5f, Palette.Hex("#FFDE00"));
+                    break;
+                case "PH":
+                    DrawPolygon(px, w, h, new[]
+                    {
+                        new Vector2(0f, 0f),
+                        new Vector2(w * 0.44f, h * 0.5f),
+                        new Vector2(0f, h)
+                    }, Color.white);
+                    DrawCircle(px, w, h, w * 0.16f, h * 0.5f, 8.5f, Palette.Hex("#FCD116"));
+                    break;
+                case "MY":
+                    DrawCircle(px, w, h, 18f, 48f, 9f, Palette.Hex("#FFCC00"));
+                    DrawCircle(px, w, h, 21f, 48f, 7.2f, Palette.Hex("#010066"));
+                    DrawCircle(px, w, h, 28f, 48f, 4.2f, Palette.Hex("#FFCC00"));
+                    break;
+                case "SA":
+                    DrawThickLine(px, w, h, new Vector2(22, 36), new Vector2(74, 36), 4.2f, Color.white);
+                    DrawThickLine(px, w, h, new Vector2(26, 22), new Vector2(70, 22), 2.6f, Color.white);
+                    break;
+                case "MX":
+                    DrawCircle(px, w, h, w * 0.5f, h * 0.5f, 8.5f, Palette.Hex("#7A4B1D"));
+                    break;
+                case "ES":
+                    DrawRoundBox(px, w, h, w * 0.30f, h * 0.5f, 7f, 9f, 3f, Palette.Hex("#C60B1E"), Palette.Hex("#990817"), 1.5f, Palette.Hex("#FFC400"));
+                    break;
+                case "EG":
+                    DrawCircle(px, w, h, w * 0.5f, h * 0.5f, 7f, Palette.Hex("#C09300"));
+                    break;
+                case "US":
+                    for (int sy = 0; sy < 3; sy++)
+                        for (int sx = 0; sx < 4; sx++)
+                            DrawCircle(px, w, h, 9f + sx * 9.5f, 38f + sy * 9f, 2.0f, Color.white);
+                    break;
+            }
+
+            // Rounded-corner mask, glossy top sheen, and clean outer rim
+            float cornerR = 10f;
+            float hw = w * 0.5f - 1.5f;
+            float hh = h * 0.5f - 1.5f;
+            for (int y = 0; y < h; y++)
+            {
+                float ny = y / (float)(h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    float qx = Mathf.Abs(x - w * 0.5f) - (hw - cornerR);
+                    float qy = Mathf.Abs(y - h * 0.5f) - (hh - cornerR);
+                    float d = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f))
+                            + Mathf.Min(Mathf.Max(qx, qy), 0f) - cornerR;
+                    if (d > 1.2f)
+                    {
+                        px[y * w + x] = Color.clear;
+                        continue;
+                    }
+                    Color baseCol = px[y * w + x];
+                    if (ny > 0.55f)
+                        baseCol = Color.Lerp(baseCol, Color.white, (ny - 0.55f) * 0.30f);
+                    if (d > -2.0f)
+                        baseCol = Color.Lerp(baseCol, new Color(1f, 1f, 1f, 0.85f), SmoothEdge(-2.0f, -0.3f, d) * 0.65f);
+                    float alpha = 1f - SmoothEdge(-0.2f, 1.1f, d);
+                    baseCol.a *= alpha;
+                    px[y * w + x] = baseCol;
+                }
+            }
+
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.SetPixels(px);
+            return MakeSprite(key, tex);
+        }
+
+        private static Color SampleCountryFlagColor(string iso, float nx, float ny)
+        {
+            switch (iso)
+            {
+                case "US":
+                    if (nx < 0.44f && ny > 0.46f) return Palette.Hex("#1E3A8A");
+                    return ((int)(ny * 13f) % 2 == 0) ? Palette.Hex("#D92332") : Color.white;
+
+                case "GB":
+                {
+                    float dx = Mathf.Abs(nx - 0.5f);
+                    float dy = Mathf.Abs(ny - 0.5f);
+                    if (dx < 0.085f || dy < 0.125f) return Palette.Hex("#C8102E");
+                    if (dx < 0.135f || dy < 0.19f) return Color.white;
+                    float diag1 = Mathf.Abs(ny - nx);
+                    float diag2 = Mathf.Abs(ny - (1f - nx));
+                    if (diag1 < 0.055f || diag2 < 0.055f) return Palette.Hex("#C8102E");
+                    if (diag1 < 0.105f || diag2 < 0.105f) return Color.white;
+                    return Palette.Hex("#012169");
+                }
+
+                case "IN":
+                    if (ny > 0.667f) return Palette.Hex("#FF9933");
+                    if (ny < 0.333f) return Palette.Hex("#138808");
+                    return Color.white;
+
+                case "BD":
+                    return Palette.Hex("#006A4E");
+
+                case "PK":
+                    return nx < 0.28f ? Color.white : Palette.Hex("#01411C");
+
+                case "AE":
+                    if (nx < 0.27f) return Palette.Hex("#FF0000");
+                    if (ny > 0.667f) return Palette.Hex("#00732F");
+                    if (ny < 0.333f) return Palette.Hex("#111111");
+                    return Color.white;
+
+                case "SA":
+                    return Palette.Hex("#006C35");
+
+                case "EG":
+                    if (ny > 0.667f) return Palette.Hex("#CE1126");
+                    if (ny < 0.333f) return Palette.Hex("#111111");
+                    return Color.white;
+
+                case "TR":
+                    return Palette.Hex("#E30A17");
+
+                case "ES":
+                    return (ny > 0.75f || ny < 0.25f) ? Palette.Hex("#C60B1E") : Palette.Hex("#FFC400");
+
+                case "MX":
+                    if (nx < 0.333f) return Palette.Hex("#006847");
+                    if (nx > 0.667f) return Palette.Hex("#CE1126");
+                    return Color.white;
+
+                case "BR":
+                    return Palette.Hex("#009C3B");
+
+                case "FR":
+                    if (nx < 0.333f) return Palette.Hex("#0055A4");
+                    if (nx > 0.667f) return Palette.Hex("#EF4135");
+                    return Color.white;
+
+                case "DE":
+                    if (ny > 0.667f) return Palette.Hex("#111111");
+                    if (ny < 0.333f) return Palette.Hex("#FFCE00");
+                    return Palette.Hex("#DD0000");
+
+                case "IT":
+                    if (nx < 0.333f) return Palette.Hex("#009246");
+                    if (nx > 0.667f) return Palette.Hex("#CE2B37");
+                    return Color.white;
+
+                case "RU":
+                    if (ny > 0.667f) return Color.white;
+                    if (ny < 0.333f) return Palette.Hex("#D52B1E");
+                    return Palette.Hex("#0039A6");
+
+                case "ID":
+                    return ny > 0.5f ? Palette.Hex("#CE1126") : Color.white;
+
+                case "MY":
+                    if (nx < 0.48f && ny > 0.45f) return Palette.Hex("#010066");
+                    return ((int)(ny * 14f) % 2 == 0) ? Palette.Hex("#CC0001") : Color.white;
+
+                case "PH":
+                    return ny > 0.5f ? Palette.Hex("#0038A8") : Palette.Hex("#CE1126");
+
+                case "VN":
+                    return Palette.Hex("#DA251D");
+
+                case "TH":
+                    if (ny > 0.833f || ny < 0.167f) return Palette.Hex("#A51931");
+                    if (ny > 0.667f || ny < 0.333f) return Color.white;
+                    return Palette.Hex("#2D2A4A");
+
+                case "JP":
+                case "KR":
+                    return Color.white;
+
+                case "CN":
+                    return Palette.Hex("#DE2910");
+
+                default:
+                    return Palette.Hex("#1E6BFF");
+            }
         }
     }
 }

@@ -106,7 +106,7 @@ namespace LudoVibe
             UiKit.BindButton(_tokensTabBtn, () => SetTab(false));
             UiKit.BindButton(_diceTabBtn,   () => SetTab(true));
             UiKit.BindBottomNavBar(_bottomNav, id => _app.GoScreen(id), mId => _app.OpenModal(mId),
-                () => { if (_app.IsIapEnabled) _app.OpenModal(ModalId.DiwaliSpecial); else _app.ShowToast("More events coming soon!"); });
+                () => { if ((_app.IsAdsEnabled || _app.IsIapEnabled) && _app.State.LiveOpsEnabled) _app.OpenModal(ModalId.DiwaliSpecial); else _app.ShowToast("More events coming soon!"); });
         }
 
         public void SetTab(bool showDice)
@@ -124,8 +124,15 @@ namespace LudoVibe
             if (state == null || state.Data == null) return;
             bool adsEnabled = _app == null || _app.IsAdsEnabled;
             if (_topBar != null && _topBar.CoinText != null) _topBar.CoinText.text = state.Data.Coins.ToString("N0");
-            if (_bottomNav != null && _bottomNav.AdBanner != null) _bottomNav.AdBanner.SetActive(adsEnabled && !state.IsNoAdsActive);
-            UiKit.RefreshBottomNavBadges(_bottomNav, adsEnabled);
+            bool reserveBanner = _app != null && _app.ShouldReserveNativeBannerSpace;
+            UiKit.RefreshBottomNavBadges(_bottomNav, adsEnabled, reserveBanner);
+
+            var invPanel = transform.Find("InvPanel") as RectTransform;
+            if (invPanel != null)
+            {
+                float safeBottom = _bottomNav?.Root != null ? Mathf.Max(0f, _bottomNav.Root.anchoredPosition.y) : 0f;
+                invPanel.offsetMin = new Vector2(invPanel.offsetMin.x, (reserveBanner ? 260f : 192f) + safeBottom);
+            }
             RebuildCards(resetScroll: false);
         }
 
@@ -275,17 +282,20 @@ namespace LudoVibe
             {
                 var chk = UiKit.CreateImage("Check", foot.transform, LudoArtFactory.GetCheckmarkSprite(), Color.white);
                 UiKit.SetAnchor(chk.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(34f, 2f), new Vector2(30f, 30f));
-                var fTxt = UiKit.CreateText("FootTxt", foot.transform, "EQUIPPED", 23f, Color.white, TextAlignmentOptions.Left, FontStyles.Bold, TextStroke.Small);
+                var fTxt = UiKit.CreateText("FootTxt", foot.transform, LocalizationManager.T("inv.equipped", "EQUIPPED"), 23f, Color.white, TextAlignmentOptions.Left, FontStyles.Bold, TextStroke.Small);
+                fTxt.enableAutoSizing = true; fTxt.fontSizeMin = 15f; fTxt.fontSizeMax = 23f; fTxt.textWrappingMode = TextWrappingModes.NoWrap;
                 UiKit.SetAnchor(fTxt.rectTransform, new Vector2(0, 0), new Vector2(1, 1), new Vector2(0.5f, 0.5f), new Vector2(36f, 2f), new Vector2(-78f, -6f));
             }
             else if (owned)
             {
-                var fTxt = UiKit.CreateText("FootTxt", foot.transform, "EQUIP", 25f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
+                var fTxt = UiKit.CreateText("FootTxt", foot.transform, LocalizationManager.T("inv.equip", "EQUIP"), 25f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
+                fTxt.enableAutoSizing = true; fTxt.fontSizeMin = 16f; fTxt.fontSizeMax = 25f; fTxt.textWrappingMode = TextWrappingModes.NoWrap;
                 UiKit.StretchFill(fTxt.rectTransform, 6, 6, 2, 6);
             }
             else if (_app != null && !_app.IsAdsEnabled)
             {
-                var fTxt = UiKit.CreateText("FootTxt", foot.transform, "COMING SOON", 21f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
+                var fTxt = UiKit.CreateText("FootTxt", foot.transform, LocalizationManager.T("inv.coming_soon", "COMING SOON"), 21f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
+                fTxt.enableAutoSizing = true; fTxt.fontSizeMin = 14f; fTxt.fontSizeMax = 21f; fTxt.textWrappingMode = TextWrappingModes.NoWrap;
                 UiKit.StretchFill(fTxt.rectTransform, 6, 6, 2, 6);
             }
             else
@@ -311,7 +321,8 @@ namespace LudoVibe
                     fill.rectTransform.offsetMax = Vector2.zero;
                 }
 
-                var pTxt = UiKit.CreateText("ProgTxt", track.transform, $"{progress}/{required} ADS", 19f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
+                var pTxt = UiKit.CreateText("ProgTxt", track.transform, LocalizationManager.TF("inv.ads_fmt", "{0}/{1} ADS", progress, required), 19f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
+                pTxt.enableAutoSizing = true; pTxt.fontSizeMin = 13f; pTxt.fontSizeMax = 19f; pTxt.textWrappingMode = TextWrappingModes.NoWrap;
                 UiKit.StretchFill(pTxt.rectTransform, 4, 4, 0, 2);
             }
         }

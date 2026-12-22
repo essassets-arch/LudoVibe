@@ -218,6 +218,9 @@ namespace LudoVibe
 #if UNITY_EDITOR
             return new SandboxIapService();
 #elif DEBUG
+            var cfg = LudoraMonetizationConfig.LoadOrDefault();
+            if (cfg != null && cfg.UseAdBasedGetInDevelopment)
+                return new UnavailableIapService();
             return Debug.isDebugBuild ? (IIapService)new SandboxIapService() : new UnavailableIapService();
 #else
             return new UnavailableIapService();

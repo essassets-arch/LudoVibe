@@ -115,7 +115,9 @@ namespace LudoVibe.Editor
 
             string outDir = Path.GetFullPath("Builds/Android");
             Directory.CreateDirectory(outDir);
-            string aabPath = Path.Combine(outDir, "LUDORA-Release.aab");
+            string ver = string.IsNullOrWhiteSpace(PlayerSettings.bundleVersion) ? "1.0.0" : PlayerSettings.bundleVersion.Trim();
+            int vc = PlayerSettings.Android.bundleVersionCode;
+            string aabPath = Path.Combine(outDir, $"LUDORA_v{ver}_vc{vc}.aab");
 
             bool prevCustomKeystore = PlayerSettings.Android.useCustomKeystore;
             bool prevBuildAab = EditorUserBuildSettings.buildAppBundle;

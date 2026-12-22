@@ -16,12 +16,16 @@ import java.util.Map;
 
 /**
  * Lightweight native bridge between LUDORA (Unity C#) and Firebase Analytics (GA4).
- * Defaults to consent-gated collection (manifest sets collection disabled until consent resolves).
+ * Defaults to consent-gated collection (manifest disables collection until the independent
+ * PrivacyConsentManager explicitly grants analytics consent).
  */
 public final class LudoraAnalyticsBridge {
     private static final String TAG = "LudoraAnalytics";
     private static final int MAX_PARAMS = 25;
     private static final int MAX_STRING_LEN = 100;
+
+    // Defense-in-depth native consent gate; stays false until setConsent(..., true, ...) is called.
+    private static volatile boolean sAnalyticsConsentGranted = false;
 
     private LudoraAnalyticsBridge() {}
 
@@ -30,6 +34,7 @@ public final class LudoraAnalyticsBridge {
             final boolean analyticsGranted,
             final boolean adsGranted,
             final boolean adPersonalizationGranted) {
+        sAnalyticsConsentGranted = analyticsGranted;
         if (activity == null) return;
         activity.runOnUiThread(() -> {
             try {
@@ -51,9 +56,27 @@ public final class LudoraAnalyticsBridge {
         });
     }
 
-    public static void logEvent(final Activity activity, final String eventName, final String paramsJson) {
-        if (activity == null || eventName == null || eventName.trim().isEmpty()) return;
+    /**
+     * Clears buffered on-device Firebase Analytics data and rotates the app instance ID.
+     * Invoked upon analytics consent withdrawal (Granted -> Denied) or account deletion.
+     */
+    public static void resetAnalyticsData(final Activity activity) {
+        if (activity == null) return;
         activity.runOnUiThread(() -> {
+            try {
+                FirebaseAnalytics.getInstance(activity.getApplicationContext()).resetAnalyticsData();
+            } catch (Throwable t) {
+                Log.w(TAG, "resetAnalyticsData failed: " + t.getMessage());
+            }
+        });
+    }
+
+    public static void logEvent(final Activity activity, final String eventName, final String paramsJson) {
+        if (!sAnalyticsConsentGranted || activity == null || eventName == null || eventName.trim().isEmpty()) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (!sAnalyticsConsentGranted) return;
             try {
                 FirebaseAnalytics fa = FirebaseAnalytics.getInstance(activity.getApplicationContext());
                 Bundle bundle = new Bundle();
@@ -91,8 +114,11 @@ public final class LudoraAnalyticsBridge {
     }
 
     public static void setUserProperty(final Activity activity, final String name, final String value) {
-        if (activity == null || name == null || name.trim().isEmpty()) return;
+        if (!sAnalyticsConsentGranted || activity == null || name == null || name.trim().isEmpty()) {
+            return;
+        }
         activity.runOnUiThread(() -> {
+            if (!sAnalyticsConsentGranted) return;
             try {
                 String safeVal = value;
                 if (safeVal != null && safeVal.length() > 36) {

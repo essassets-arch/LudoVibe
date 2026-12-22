@@ -51,7 +51,8 @@ namespace LudoVibe
         Profile,
         Settings,
         Victory,
-        PrivacyLegal
+        PrivacyLegal,
+        LanguagePicker
     }
 
     public enum GameRunState
@@ -157,11 +158,15 @@ namespace LudoVibe
         public List<AdProgressEntry> AdProgress = new List<AdProgressEntry>();
         public int RewardRushUnlocked = 1;
         public List<int> RewardRushClaimed = new List<int> { 0 };
+        public long RewardRushWindowStartUtcTicks = 0;
+        public int RewardRushCurrentTierAds = 0;
         public List<int> DailyClaimed = new List<int>();
         public bool FbClaimed = false;
         public bool SoundOn = true;
         public float MusicVolume = 0.55f;
         public float SfxVolume = 0.85f;
+        public int MusicStyleIndex = 0;
+        public string LanguageCode = "en";
         public int ArenaThemeIndex = 0;
         public int Wins = 0;
         public int Matches = 0;
@@ -187,6 +192,9 @@ namespace LudoVibe
 
         /// <summary>Free Practice: 0 entry fee, no pot, no coin rewards, and no win/match stats.</summary>
         public bool IsPractice;
+
+        /// <summary>For Snake &amp; Ladder: true = vs Computer AI, false = Local Pass &amp; Play.</summary>
+        public bool SnakeVsAi = true;
 
         public int EntryFee => IsPractice ? 0 : GameCatalog.EntryFees[Mathf.Clamp(FeeIndex, 0, GameCatalog.EntryFees.Length - 1)];
     }
@@ -240,8 +248,8 @@ namespace LudoVibe
             new TokenSkinDef("soccer",   "Goal Ball",      CardHeaderStyle.Orange, 5),
             new TokenSkinDef("lollipop", "Swirl Pop",      CardHeaderStyle.Orange, 5),
             new TokenSkinDef("crown",    "King Medallion", CardHeaderStyle.Green,  5),
-            new TokenSkinDef("lantern",  "Lamp Pawn",      CardHeaderStyle.Purple, 5),
-            new TokenSkinDef("diya",     "Dia Pawn",       CardHeaderStyle.Orange, 5),
+            new TokenSkinDef("lantern",  "Holiday Lantern", CardHeaderStyle.Purple, 5),
+            new TokenSkinDef("diya",     "Festive Flame",   CardHeaderStyle.Orange, 5),
             new TokenSkinDef("flag_in",  "India Coin",     CardHeaderStyle.Orange, 5),
             new TokenSkinDef("flag_ae",  "UAE Coin",       CardHeaderStyle.Green,  5),
             new TokenSkinDef("flag_pk",  "Pakistan Coin",  CardHeaderStyle.Green,  5),
@@ -256,7 +264,7 @@ namespace LudoVibe
             new DiceSkinDef("star",   "Golden Star",   CardHeaderStyle.Green,  5),
             new DiceSkinDef("ruby",   "Crimson Gold",  CardHeaderStyle.Purple, 5),
             new DiceSkinDef("citrus", "Citrus Lime",   CardHeaderStyle.Orange, 5),
-            new DiceSkinDef("diwali", "Diwali Dice",   CardHeaderStyle.Purple, 5)
+            new DiceSkinDef("diwali", "Christmas Dice", CardHeaderStyle.Purple, 5)
         };
 
         public static TokenSkinDef FindToken(string id)

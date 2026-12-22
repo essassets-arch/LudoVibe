@@ -78,9 +78,9 @@ namespace LudoVibe
             _statusPill = UiKit.CreateText("StatusTxt", pillBg.transform, "Your Turn — Tap Dice!", 27f, Palette.Hex("#FFE878"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.Small);
             UiKit.StretchFill(_statusPill.rectTransform, 14f, 14f, 4f, 6f);
 
-            // Gold-Framed Rounded 10x10 Snake & Ladder Board
+            // Royal Carved Mahogany & Gold Framed 10x10 Snake & Ladder Board
             var boardOuter = UiKit.CreateImage("SnakeBoardFrame", parent,
-                LudoArtFactory.GetRoundedPanelSprite("snake_board_frame", Palette.SnakeBorderGold, Palette.Hex("#E0A800"), Palette.Hex("#FFF3A1"), 22f, 3f, 0f, default, false),
+                LudoArtFactory.GetSnakeBoardFrameSprite(),
                 Color.white, false, UnityEngine.UI.Image.Type.Sliced);
             UiKit.SetAnchor(boardOuter.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 32f), new Vector2(1012f, 1012f));
 
@@ -175,6 +175,7 @@ namespace LudoVibe
             }
 
             EnsureFourSeatDiceLayout();
+            ApplyUpgradedBoardVisuals();
 
             _turnTimer.OnTurnExpired -= OnHumanTurnTimedOut;
             _turnTimer.OnTurnExpired += OnHumanTurnTimedOut;
@@ -205,6 +206,24 @@ namespace LudoVibe
             _seatAvatars[idx] = av;
         }
 
+        private static readonly Color[] RoyalTilePalette =
+        {
+            Palette.Hex("#FFFDF4"), // Warm Sunlit Ivory
+            Palette.Hex("#D8EEFF"), // Soft Sky Mist
+            Palette.Hex("#FFF0C4"), // Warm Honey Cream
+            Palette.Hex("#D7F5DF"), // Soft Meadow Mint
+            Palette.Hex("#FFE2DE")  // Soft Coral Blush
+        };
+
+        private static Color GetRoyalBoardTileColor(int tileNum, int gridRow, int gridCol)
+        {
+            if (tileNum == 100) return Palette.Hex("#FFD43B");
+            if (tileNum == 1)   return Palette.Hex("#D2F7DF");
+            // Harmonious stepped 5-color jewel-pastel board pattern (keeps snakes, ladders & pawns crisp!)
+            int bandIdx = (gridRow * 2 + gridCol) % RoyalTilePalette.Length;
+            return RoyalTilePalette[bandIdx];
+        }
+
         private void Build10x10Grid(RectTransform parent)
         {
             var gridRt = UiKit.CreateRect("Grid10x10", parent);
@@ -221,32 +240,136 @@ namespace LudoVibe
                 for (int c = 0; c < 10; c++)
                 {
                     int num = (rowFromBot % 2 == 0) ? (rowFromBot * 10 + c + 1) : (rowFromBot * 10 + (10 - c));
-                    bool isPink = (r + c) % 2 == 1;
 
-                    var border = UiKit.CreateImage($"SC_{num}", gridRt, null, Palette.Hex("#9B4141", 0.42f));
-                    Color bgCol = num == 100 ? Palette.Hex("#FFCC29") : (num == 1 ? Palette.Hex("#FFF3E8") : (isPink ? Palette.SnakePink : Palette.SnakeCream));
+                    var border = UiKit.CreateImage($"SC_{num}", gridRt, null, Palette.Hex("#9B6B38", 0.36f));
+                    Color bgCol = GetRoyalBoardTileColor(num, r, c);
                     var fill = UiKit.CreateImage("Fill", border.transform, null, bgCol);
-                    UiKit.StretchFill(fill.rectTransform, 1.4f, 1.4f, 1.4f, 1.4f);
+                    UiKit.StretchFill(fill.rectTransform, 1.5f, 1.5f, 1.5f, 1.5f);
 
-                    if (num == 100)
-                    {
-                        var crown = UiKit.CreateImage("Crown", fill.transform, LudoArtFactory.GetCrownSprite(), Color.white);
-                        UiKit.SetAnchor(crown.rectTransform, new Vector2(0.5f, 0.65f), new Vector2(0.5f, 0.65f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(46f, 46f));
-                        var fin = UiKit.CreateText("Fin", fill.transform, "FINISH", 19f, Palette.Hex("#6B2A00"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.None);
-                        UiKit.SetAnchor(fin.rectTransform, new Vector2(0, 0), new Vector2(1, 0.42f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-                    }
-                    else if (num == 1)
-                    {
-                        var st = UiKit.CreateText("Num", fill.transform, "1\n<size=17>START</size>", 27f, Palette.Hex("#361212"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.None);
-                        st.lineSpacing = -8f;
-                        UiKit.StretchFill(st.rectTransform, 2, 2, 2, 2);
-                    }
-                    else
-                    {
-                        var tmp = UiKit.CreateText("Num", fill.transform, num.ToString(), 31f, Palette.Hex("#361212"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.None);
-                        UiKit.StretchFill(tmp.rectTransform, 2, 2, 2, 2);
-                    }
+                    StyleBoardCellContents(fill.transform, num, rowFromBot, c);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Upgrades the baked Snake &amp; Ladder board frame, 10x10 royal pastel-jewel tiles, readable top-left numbers,
+        /// Start/Finish highlights, subtle flow arrows, and 1024px illustrated overlay at runtime with zero Main.unity edits.
+        /// </summary>
+        private void ApplyUpgradedBoardVisuals()
+        {
+            var frameImg = transform.Find("SnakeBoardFrame")?.GetComponent<UnityEngine.UI.Image>();
+            if (frameImg != null)
+            {
+                frameImg.sprite = LudoArtFactory.GetSnakeBoardFrameSprite();
+                frameImg.type = UnityEngine.UI.Image.Type.Sliced;
+            }
+
+            var artImg = transform.Find("SnakeBoardFrame/SnakeBoardInner/SnakeLadderArt")?.GetComponent<UnityEngine.UI.Image>();
+            if (artImg != null)
+            {
+                artImg.sprite = LudoArtFactory.GetSnakeBoardOverlaySprite();
+                artImg.color = Color.white;
+            }
+
+            var grid = transform.Find("SnakeBoardFrame/SnakeBoardInner/Grid10x10");
+            if (grid == null) return;
+
+            for (int tile = 1; tile <= 100; tile++)
+            {
+                var cell = grid.Find($"SC_{tile}");
+                if (cell == null) continue;
+
+                Vector2Int rc = SnakeLadderEngine.TileToRowCol(tile);
+                int rowFromBot = rc.x;
+                int col = rc.y;
+                int gridRow = 9 - rowFromBot;
+
+                var borderImg = cell.GetComponent<UnityEngine.UI.Image>();
+                if (borderImg != null)
+                    borderImg.color = tile == 100
+                        ? Palette.Hex("#C98200", 0.85f)
+                        : (tile == 1 ? Palette.Hex("#1A8A45", 0.75f) : Palette.Hex("#9B6B38", 0.36f));
+
+                var fill = cell.Find("Fill");
+                if (fill == null) continue;
+                var fillImg = fill.GetComponent<UnityEngine.UI.Image>();
+                if (fillImg != null)
+                    fillImg.color = GetRoyalBoardTileColor(tile, gridRow, col);
+
+                StyleBoardCellContents(fill, tile, rowFromBot, col);
+            }
+        }
+
+        private static void StyleBoardCellContents(Transform fill, int num, int rowFromBot, int col)
+        {
+            if (num == 100)
+            {
+                var crown = fill.Find("Crown")?.GetComponent<UnityEngine.UI.Image>();
+                if (crown == null)
+                    crown = UiKit.CreateImage("Crown", fill, LudoArtFactory.GetCrownSprite(), Color.white);
+                UiKit.SetAnchor(crown.rectTransform, new Vector2(0.5f, 0.64f), new Vector2(0.5f, 0.64f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(52f, 52f));
+
+                var fin = fill.Find("Fin")?.GetComponent<TextMeshProUGUI>();
+                if (fin == null)
+                    fin = UiKit.CreateText("Fin", fill, "FINISH", 19f, Palette.Hex("#6B2A00"), TextAlignmentOptions.Center, FontStyles.Bold, TextStroke.None);
+                fin.text = "FINISH";
+                fin.fontSize = 18f;
+                fin.color = Palette.Hex("#5C2200");
+                UiKit.SetAnchor(fin.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0.38f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+                var topNum = fill.Find("FinishNum")?.GetComponent<TextMeshProUGUI>();
+                if (topNum == null)
+                    topNum = UiKit.CreateText("FinishNum", fill, "100", 17f, Palette.Hex("#7A3400"), TextAlignmentOptions.TopLeft, FontStyles.Bold, TextStroke.None);
+                UiKit.StretchFill(topNum.rectTransform, 6f, 4f, 4f, 4f);
+                return;
+            }
+
+            if (num == 1)
+            {
+                var st = fill.Find("Num")?.GetComponent<TextMeshProUGUI>();
+                if (st == null)
+                    st = UiKit.CreateText("Num", fill, "1 <size=14>START</size>", 22f, Palette.Hex("#0E5C2C"), TextAlignmentOptions.TopLeft, FontStyles.Bold, TextStroke.None);
+                st.text = "1 <size=13>START</size>";
+                st.fontSize = 21f;
+                st.color = Palette.Hex("#0B5427");
+                st.alignment = TextAlignmentOptions.TopLeft;
+                st.lineSpacing = 0f;
+                UiKit.StretchFill(st.rectTransform, 6f, 4f, 5f, 4f);
+                return;
+            }
+
+            var tmp = fill.Find("Num")?.GetComponent<TextMeshProUGUI>();
+            if (tmp == null)
+                tmp = UiKit.CreateText("Num", fill, num.ToString(), 24f, Palette.Hex("#3B2314"), TextAlignmentOptions.TopLeft, FontStyles.Bold, TextStroke.None);
+
+            // Top-left crisp readable number so ladders, snakes & pawns never hide the tile number!
+            tmp.text = num.ToString();
+            tmp.fontSize = 24f;
+            tmp.color = Palette.Hex("#3B2314", 0.90f);
+            tmp.alignment = TextAlignmentOptions.TopLeft;
+            UiKit.StretchFill(tmp.rectTransform, 8f, 4f, 5f, 4f);
+
+            // Subtle boustrophedon direction arrow on row turn tiles (10, 20, ..., 90) & row starts
+            string arrowChar = null;
+            if (num % 10 == 0 && num < 100)
+                arrowChar = "^";
+            else if (num == 2 || num == 21 || num == 41 || num == 61 || num == 81)
+                arrowChar = ">";
+            else if (num == 11 || num == 31 || num == 51 || num == 71 || num == 91)
+                arrowChar = "<";
+
+            if (!string.IsNullOrEmpty(arrowChar))
+            {
+                var arr = fill.Find("FlowArrow")?.GetComponent<TextMeshProUGUI>();
+                if (arr == null)
+                    arr = UiKit.CreateText("FlowArrow", fill, arrowChar, 16f, Palette.Hex("#9C6932", 0.38f), TextAlignmentOptions.BottomRight, FontStyles.Bold, TextStroke.None);
+                else
+                {
+                    arr.text = arrowChar;
+                    arr.fontSize = 16f;
+                    arr.color = Palette.Hex("#9C6932", 0.38f);
+                }
+                UiKit.StretchFill(arr.rectTransform, 4f, 6f, 4f, 4f);
             }
         }
 
@@ -491,14 +614,15 @@ namespace LudoVibe
                 }
             }
 
-            if (!_engine.IsActive) return;
+            if (_engine.Players.Count == 0) return;
 
-            var cur = _engine.CurrentPlayer;
-            int activeIdx = (_engine.Players.Count > 0) ? (_engine.TurnIndex % _engine.Players.Count) : 0;
+            bool matchActive = _engine.IsActive;
+            var cur = matchActive ? _engine.CurrentPlayer : null;
+            int activeIdx = (matchActive && _engine.Players.Count > 0) ? (_engine.TurnIndex % _engine.Players.Count) : 0;
             for (int i = 0; i < 4; i++)
             {
                 bool inMatch = i < _engine.Players.Count;
-                bool activeTurn = inMatch && i == activeIdx;
+                bool activeTurn = matchActive && inMatch && i == activeIdx;
                 _seatRings[i].gameObject.SetActive(activeTurn);
                 if (instant)
                     _seatAvatars[i].rectTransform.localScale = activeTurn ? Vector3.one * 1.1f : Vector3.one;
@@ -508,19 +632,24 @@ namespace LudoVibe
                     _seatDiceIdleIcons[i].SetActive(inMatch && !activeTurn);
             }
 
-            PositionDiceForSeat(activeIdx);
+            if (matchActive)
+                PositionDiceForSeat(activeIdx);
 
             if (!_diceTumbling)
                 _diceFaceImg.sprite = LudoArtFactory.GetDiceSprite(_app.State.Data.EquippedDice, _engine.DiceValue);
 
-            _dicePulsing = !_isAnimating && !_diceTumbling && !_engine.IsBusy && cur != null && !cur.IsBot;
+            _dicePulsing = matchActive && !_isAnimating && !_diceTumbling && !_engine.IsBusy && cur != null && !cur.IsBot;
             _diceBtn.interactable = CanAcceptRollInput;
             if (_diceWrapImg != null)
                 _diceWrapImg.sprite = LudoArtFactory.GetButtonSprite(_dicePulsing ? "dice_slot_ready" : "dice_slot");
 
             if (cur != null)
-                _statusPill.text = cur.IsBot ? $"{cur.Name} rolling..." : $"{cur.Name}: Tap Dice! (Tile {cur.Tile})";
+                _statusPill.text = cur.IsBot
+                    ? LocalizationManager.TF("game.rolling", "{0} rolling...", cur.Name)
+                    : LocalizationManager.TF("game.snake_tap", "{0}: Tap Dice! (Tile {1})", cur.Name, cur.Tile);
 
+            // Always sync token target positions & sprites even after match end (IsActive == false)
+            // so the winning token stays firmly anchored on Tile 100 instead of lerping back to its previous tile!
             for (int i = 0; i < _engine.Players.Count && i < _playerTokens.Count; i++)
             {
                 var p = _engine.Players[i];
@@ -649,6 +778,10 @@ namespace LudoVibe
 
                 SfxManager.Instance?.Play(SfxId.Step, 0.08f);
                 yield return Ease.AnimateTokenHop(tokRt, fromPos, toPos, fromScale, Vector3.one * toSc, 0.165f, 34f, 9f);
+                if (turnRes.PlayerIndex < _playerTargetPositions.Count)
+                    _playerTargetPositions[turnRes.PlayerIndex] = toPos;
+                if (turnRes.PlayerIndex < _playerTargetScales.Count)
+                    _playerTargetScales[turnRes.PlayerIndex] = toSc;
             }
 
             if (turnRes.HitLadder)
@@ -667,13 +800,21 @@ namespace LudoVibe
                 yield return SlideSnakeRoutine(turnRes.PlayerIndex, turnRes.WarpFromTile, turnRes.WarpToTile);
             }
 
+            // Lock final logical target position BEFORE clearing _animatingPlayerIdx so Update() never pulls the token backward
+            Vector2 finalTargetPos = GetPlayerLocalPos(turnRes.PlayerIndex, turnRes.FinalTile, out float finalTargetSc);
+            if (turnRes.PlayerIndex < _playerTargetPositions.Count) _playerTargetPositions[turnRes.PlayerIndex] = finalTargetPos;
+            if (turnRes.PlayerIndex < _playerTargetScales.Count) _playerTargetScales[turnRes.PlayerIndex] = finalTargetSc;
+            tokRt.anchoredPosition = finalTargetPos;
+            tokRt.localScale = Vector3.one * finalTargetSc;
+
             _animatingPlayerIdx = -1;
 
             if (turnRes.WonMatch)
             {
                 _isAnimating = false;
                 _engine.IsBusy = false;
-                RefreshVisuals(false);
+                if (_statusPill != null) _statusPill.text = $"{actor.Name} reached 100 — Winner!";
+                RefreshVisuals(instant: true);
                 _particles.EmitNormalized(SnakeLadderEngine.TileToNormalizedCenter(_engine.RuleSet.BoardSize), Palette.GoldBright, 44);
                 _app.FlashAccent(Palette.GoldBright);
                 yield return new WaitForSeconds(0.45f);
@@ -760,19 +901,14 @@ namespace LudoVibe
             Vector2 p3 = GetPlayerLocalPos(pIdx, tailTile);
             if (pIdx < _playerTargetPositions.Count) _playerTargetPositions[pIdx] = p3;
 
-            // Follow the exact cubic Bezier curve painted on the Snake & Ladder board overlay!
-            Vector2 d = p3 - p0;
-            Vector2 p1 = p0 + d * 0.25f + new Vector2(-d.y, d.x) * 0.24f;
-            Vector2 p2 = p0 + d * 0.75f + new Vector2(d.y, -d.x) * 0.24f;
-
+            // Follow the exact single-source S-slither snake curve painted on the Snake & Ladder board overlay!
             const float dur = 0.62f;
             float t = 0f;
             while (t < dur)
             {
                 t += Time.deltaTime;
                 float u = Ease.InOutSine(Mathf.Clamp01(t / dur));
-                float omt = 1f - u;
-                Vector2 cur = omt * omt * omt * p0 + 3f * omt * omt * u * p1 + 3f * omt * u * u * p2 + u * u * u * p3;
+                Vector2 cur = SnakeLadderEngine.EvaluateSnakePoint(headTile, tailTile, p0, p3, u);
                 float wiggle = Mathf.Sin(u * Mathf.PI * 4f) * 16f;
                 float sc = 1f - Mathf.Sin(u * Mathf.PI) * 0.10f;
 

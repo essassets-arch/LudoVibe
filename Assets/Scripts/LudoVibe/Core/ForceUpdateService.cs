@@ -36,25 +36,37 @@ namespace LudoVibe
         public bool IsUpdateRequired;
         public string Reason = string.Empty;
         public long CurrentVersionCode;
+        public long AvailableVersionCode;
         public string CurrentVersionName = string.Empty;
         public string LatestVersionName = string.Empty;
         public string Message = string.Empty;
         public string PlayStoreHttpsUrl = string.Empty;
         public string PlayStoreMarketUrl = string.Empty;
         public bool FromCache;
+        public bool FromPlayStore;
     }
 
     /// <summary>
-    /// Evaluates mandatory app updates against Google Play / Remote Config rules,
-    /// caches an active mandatory floor to block offline skipping, validates Play Store URLs
+    /// Evaluates mandatory app updates against BOTH:
+    /// 1) Direct Google Play Store availability (via Play In-App Updates API / LudoraPlayUpdateBridge), and
+    /// 2) Unity Remote Config studio rules (LiveOps).
+    /// Caches active mandatory floors independently to block offline skipping, validates Play Store URLs
     /// strictly against an allowlist, and performs Play Store redirects / clean immediate exit.
     /// </summary>
     public sealed class ForceUpdateService
     {
         public const string DefaultPackageName = "com.emperorsmartsolutions.ludora";
         public const string CachePrefsKey = "ludora_force_update_required_v1";
+        public const string PlayStoreCachePrefsKey = "ludora_play_update_floor_v1";
         public const string DefaultMessage =
-            "A newer version of LUDORA is ready on Google Play. Please update now to keep playing.";
+            "A newer version of LUDORA is available on Google Play. Please update now to continue playing.";
+
+        [Serializable]
+        private sealed class CachedPlayStoreFloor
+        {
+            public long AvailableVersionCode;
+            public long DetectedOnVersionCode;
+        }
 
         private static readonly Regex PackageNameRegex =
             new Regex(@"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$", RegexOptions.Compiled);
@@ -65,6 +77,12 @@ namespace LudoVibe
         private readonly Func<string> _cacheReader;
         private readonly Action<string> _cacheWriter;
         private readonly Action _cacheClearer;
+        private readonly Func<string> _playCacheReader;
+        private readonly Action<string> _playCacheWriter;
+        private readonly Action _playCacheClearer;
+        private string _isolatedPlayCache = string.Empty;
+        private ForceUpdateEvaluation _lastRemoteEval;
+        private ForceUpdateEvaluation _lastPlayStoreEval;
 
         public ForceUpdateEvaluation LastEvaluation { get; private set; }
 
@@ -74,11 +92,16 @@ namespace LudoVibe
             Func<string> versionNameProvider = null,
             Func<string> cacheReader = null,
             Action<string> cacheWriter = null,
-            Action cacheClearer = null)
+            Action cacheClearer = null,
+            Func<string> playStoreCacheReader = null,
+            Action<string> playStoreCacheWriter = null,
+            Action playStoreCacheClearer = null)
         {
             _packageNameProvider = packageNameProvider ?? GetDefaultPackageName;
             _versionCodeProvider = versionCodeProvider ?? GetCurrentAndroidVersionCode;
             _versionNameProvider = versionNameProvider ?? (() => Application.version ?? string.Empty);
+
+            bool customRemoteCache = cacheReader != null || cacheWriter != null || cacheClearer != null;
             _cacheReader = cacheReader ?? (() => PlayerPrefs.GetString(CachePrefsKey, string.Empty));
             _cacheWriter = cacheWriter ?? (json =>
             {
@@ -90,19 +113,141 @@ namespace LudoVibe
                 PlayerPrefs.DeleteKey(CachePrefsKey);
                 PlayerPrefs.Save();
             });
+
+            if (playStoreCacheReader != null || playStoreCacheWriter != null || playStoreCacheClearer != null)
+            {
+                _playCacheReader = playStoreCacheReader ?? (() => _isolatedPlayCache);
+                _playCacheWriter = playStoreCacheWriter ?? (j => _isolatedPlayCache = j ?? string.Empty);
+                _playCacheClearer = playStoreCacheClearer ?? (() => _isolatedPlayCache = string.Empty);
+            }
+            else if (customRemoteCache)
+            {
+                // Keep custom-cache unit tests isolated from host PlayerPrefs.
+                _playCacheReader = () => _isolatedPlayCache;
+                _playCacheWriter = j => _isolatedPlayCache = j ?? string.Empty;
+                _playCacheClearer = () => _isolatedPlayCache = string.Empty;
+            }
+            else
+            {
+                _playCacheReader = () => PlayerPrefs.GetString(PlayStoreCachePrefsKey, string.Empty);
+                _playCacheWriter = json =>
+                {
+                    PlayerPrefs.SetString(PlayStoreCachePrefsKey, json ?? string.Empty);
+                    PlayerPrefs.Save();
+                };
+                _playCacheClearer = () =>
+                {
+                    PlayerPrefs.DeleteKey(PlayStoreCachePrefsKey);
+                    PlayerPrefs.Save();
+                };
+            }
         }
 
         /// <summary>
-        /// Checks only the persisted mandatory floor (e.g. immediately on launch or while offline).
-        /// Automatically clears the cache if the player has since installed an allowed version.
+        /// Checks both persisted mandatory floors (Remote Config + Play Store detected version) immediately
+        /// on launch or while offline. Automatically clears any floor once the player installs a newer build.
         /// </summary>
         public ForceUpdateEvaluation EvaluateCachedOnly()
+        {
+            _lastRemoteEval = EvaluateCachedRemoteOnly();
+            _lastPlayStoreEval = EvaluateCachedPlayStoreOnly();
+            LastEvaluation = MergeEvaluations(_lastRemoteEval, _lastPlayStoreEval);
+            return LastEvaluation;
+        }
+
+        /// <summary>
+        /// Evaluates a live check returned by Google Play Store's AppUpdateManager.
+        /// - When <paramref name="checkedAuthoritatively"/> is true and <paramref name="updateAvailable"/> is true:
+        ///   marks update required and persists the floor so offline relaunches cannot bypass it.
+        /// - When <paramref name="checkedAuthoritatively"/> is true and <paramref name="updateAvailable"/> is false:
+        ///   clears the Play Store floor (the user is on the latest Play Store release).
+        /// - When <paramref name="checkedAuthoritatively"/> is false (offline, sideloaded Dev APK, or Play error):
+        ///   preserves any previously cached Play Store floor without creating a false lock.
+        /// </summary>
+        public ForceUpdateEvaluation EvaluatePlayStoreUpdate(
+            bool updateAvailable,
+            long availableVersionCode,
+            bool checkedAuthoritatively)
+        {
+            if (!checkedAuthoritatively)
+            {
+                _lastPlayStoreEval = EvaluateCachedPlayStoreOnly();
+            }
+            else if (updateAvailable)
+            {
+                long currentCode = SafeGetVersionCode();
+                long requiredCode = availableVersionCode > 0L
+                    ? availableVersionCode
+                    : (currentCode > 0L ? currentCode + 1L : 0L);
+
+                if (requiredCode > 0L && currentCode > 0L && currentCode >= requiredCode)
+                {
+                    // Installed app already matches or exceeds the reported Play Store version.
+                    SafeClearPlayStoreCache();
+                    _lastPlayStoreEval = BuildNotRequiredResult("play_store_up_to_date");
+                }
+                else
+                {
+                    SaveCachedPlayStoreFloor(new CachedPlayStoreFloor
+                    {
+                        AvailableVersionCode = requiredCode,
+                        DetectedOnVersionCode = currentCode
+                    });
+                    _lastPlayStoreEval = BuildPlayStoreRequiredResult(currentCode, requiredCode, fromCache: false);
+                }
+            }
+            else
+            {
+                SafeClearPlayStoreCache();
+                _lastPlayStoreEval = BuildNotRequiredResult("play_store_up_to_date");
+            }
+
+            if (_lastRemoteEval == null)
+                _lastRemoteEval = EvaluateCachedRemoteOnly();
+
+            LastEvaluation = MergeEvaluations(_lastRemoteEval, _lastPlayStoreEval);
+            return LastEvaluation;
+        }
+
+        /// <summary>
+        /// Evaluates a fetched Remote Config policy and merges it with any active Play Store update detection.
+        /// - When <paramref name="fromRemote"/> is true: updates or clears the Remote Config anti-bypass cache.
+        /// - When <paramref name="fromRemote"/> is false (offline / fetch error): preserves cached floors.
+        /// </summary>
+        public ForceUpdateEvaluation EvaluateRemotePolicy(ForceUpdatePolicy policy, bool fromRemote)
+        {
+            if (!fromRemote || policy == null)
+            {
+                _lastRemoteEval = EvaluateCachedRemoteOnly();
+            }
+            else
+            {
+                ForceUpdateEvaluation remoteEval = EvaluateAgainstPolicy(policy, fromCache: false);
+                if (remoteEval.IsUpdateRequired)
+                {
+                    SaveCachedPolicy(policy);
+                }
+                else
+                {
+                    // Authoritative remote config says remote rule is disabled or satisfied -> clear remote cache only.
+                    SafeClearCache();
+                }
+                _lastRemoteEval = remoteEval;
+            }
+
+            if (_lastPlayStoreEval == null)
+                _lastPlayStoreEval = EvaluateCachedPlayStoreOnly();
+
+            LastEvaluation = MergeEvaluations(_lastRemoteEval, _lastPlayStoreEval);
+            return LastEvaluation;
+        }
+
+        private ForceUpdateEvaluation EvaluateCachedRemoteOnly()
         {
             ForceUpdatePolicy cached = LoadCachedPolicy();
             if (cached == null || !cached.Enabled || !cached.HasAnyVersionFloor)
             {
-                LastEvaluation = BuildNotRequiredResult("no_cached_floor");
-                return LastEvaluation;
+                return BuildNotRequiredResult("no_cached_floor");
             }
 
             ForceUpdateEvaluation eval = EvaluateAgainstPolicy(cached, fromCache: true);
@@ -110,37 +255,121 @@ namespace LudoVibe
             {
                 SafeClearCache();
             }
-
-            LastEvaluation = eval;
             return eval;
         }
 
-        /// <summary>
-        /// Evaluates a fetched Remote Config policy.
-        /// - When <paramref name="fromRemote"/> is true: updates or clears the anti-bypass cache authoritatively.
-        /// - When <paramref name="fromRemote"/> is false (offline / fetch error): preserves the cached mandatory
-        ///   floor so users cannot bypass an update by going offline.
-        /// </summary>
-        public ForceUpdateEvaluation EvaluateRemotePolicy(ForceUpdatePolicy policy, bool fromRemote)
+        private ForceUpdateEvaluation EvaluateCachedPlayStoreOnly()
         {
-            if (!fromRemote || policy == null)
+            CachedPlayStoreFloor cached = LoadCachedPlayStoreFloor();
+            if (cached == null)
+                return BuildNotRequiredResult("no_play_store_floor");
+
+            long currentCode = SafeGetVersionCode();
+            bool stillOutdated = false;
+            if (cached.AvailableVersionCode > 0L && currentCode > 0L)
             {
-                return EvaluateCachedOnly();
+                stillOutdated = currentCode < cached.AvailableVersionCode;
+            }
+            else if (cached.AvailableVersionCode <= 0L && cached.DetectedOnVersionCode > 0L && currentCode > 0L)
+            {
+                stillOutdated = currentCode <= cached.DetectedOnVersionCode;
             }
 
-            ForceUpdateEvaluation eval = EvaluateAgainstPolicy(policy, fromCache: false);
-            if (eval.IsUpdateRequired)
+            if (!stillOutdated)
             {
-                SaveCachedPolicy(policy);
-            }
-            else
-            {
-                // Authoritative remote config says update is disabled or installed app meets floor -> allow rollback.
-                SafeClearCache();
+                SafeClearPlayStoreCache();
+                return BuildNotRequiredResult("play_store_updated");
             }
 
-            LastEvaluation = eval;
-            return eval;
+            return BuildPlayStoreRequiredResult(currentCode, cached.AvailableVersionCode, fromCache: true);
+        }
+
+        private ForceUpdateEvaluation BuildPlayStoreRequiredResult(long currentCode, long availableCode, bool fromCache)
+        {
+            string pkg = SafePackageName();
+            string currentName = SafeGetVersionName();
+            ResolvePlayStoreUrls(pkg, null, out string marketUrl, out string httpsUrl);
+            string reason = availableCode > 0L
+                ? $"play_store_update_available ({currentCode} < {availableCode})"
+                : "play_store_update_available";
+
+            return new ForceUpdateEvaluation
+            {
+                IsUpdateRequired = true,
+                Reason = reason,
+                CurrentVersionCode = currentCode,
+                AvailableVersionCode = availableCode,
+                CurrentVersionName = currentName,
+                LatestVersionName = string.Empty,
+                Message = DefaultMessage,
+                PlayStoreHttpsUrl = httpsUrl,
+                PlayStoreMarketUrl = marketUrl,
+                FromCache = fromCache,
+                FromPlayStore = true
+            };
+        }
+
+        private static ForceUpdateEvaluation MergeEvaluations(
+            ForceUpdateEvaluation remoteEval,
+            ForceUpdateEvaluation playStoreEval)
+        {
+            bool remoteReq = remoteEval != null && remoteEval.IsUpdateRequired;
+            bool playReq = playStoreEval != null && playStoreEval.IsUpdateRequired;
+
+            if (remoteReq && playReq)
+            {
+                // Prefer Remote Config custom message/latestVersionName if provided, while keeping Play Store metadata.
+                return new ForceUpdateEvaluation
+                {
+                    IsUpdateRequired = true,
+                    Reason = !string.IsNullOrEmpty(playStoreEval.Reason) ? playStoreEval.Reason : remoteEval.Reason,
+                    CurrentVersionCode = remoteEval.CurrentVersionCode > 0L ? remoteEval.CurrentVersionCode : playStoreEval.CurrentVersionCode,
+                    AvailableVersionCode = playStoreEval.AvailableVersionCode,
+                    CurrentVersionName = !string.IsNullOrEmpty(remoteEval.CurrentVersionName) ? remoteEval.CurrentVersionName : playStoreEval.CurrentVersionName,
+                    LatestVersionName = !string.IsNullOrEmpty(remoteEval.LatestVersionName) ? remoteEval.LatestVersionName : playStoreEval.LatestVersionName,
+                    Message = !string.IsNullOrWhiteSpace(remoteEval.Message) ? remoteEval.Message : playStoreEval.Message,
+                    PlayStoreHttpsUrl = !string.IsNullOrEmpty(remoteEval.PlayStoreHttpsUrl) ? remoteEval.PlayStoreHttpsUrl : playStoreEval.PlayStoreHttpsUrl,
+                    PlayStoreMarketUrl = !string.IsNullOrEmpty(remoteEval.PlayStoreMarketUrl) ? remoteEval.PlayStoreMarketUrl : playStoreEval.PlayStoreMarketUrl,
+                    FromCache = remoteEval.FromCache && playStoreEval.FromCache,
+                    FromPlayStore = true
+                };
+            }
+
+            if (playReq) return playStoreEval;
+            if (remoteReq) return remoteEval;
+            return remoteEval ?? playStoreEval;
+        }
+
+        private CachedPlayStoreFloor LoadCachedPlayStoreFloor()
+        {
+            try
+            {
+                string raw = _playCacheReader?.Invoke();
+                if (string.IsNullOrWhiteSpace(raw)) return null;
+                return JsonUtility.FromJson<CachedPlayStoreFloor>(raw);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void SaveCachedPlayStoreFloor(CachedPlayStoreFloor floor)
+        {
+            try
+            {
+                if (floor == null) return;
+                _playCacheWriter?.Invoke(JsonUtility.ToJson(floor));
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[LudoVibe] Could not cache Play Store update floor: {e.Message}");
+            }
+        }
+
+        private void SafeClearPlayStoreCache()
+        {
+            try { _playCacheClearer?.Invoke(); } catch { }
         }
 
         private ForceUpdateEvaluation EvaluateAgainstPolicy(ForceUpdatePolicy policy, bool fromCache)
@@ -408,11 +637,17 @@ namespace LudoVibe
 #endif
         }
 
+        public const string DefaultIosAppStoreUrl = "https://apps.apple.com/app/id6850165122";
+
         /// <summary>
-        /// Opens the Google Play Store app listing (preferring market:// with safe HTTPS fallback).
+        /// Opens the platform app store listing (Apple App Store on iOS; Google Play on Android).
         /// </summary>
         public static void OpenPlayStore(string marketUrl, string httpsUrl)
         {
+#if UNITY_IOS && !UNITY_EDITOR
+            Application.OpenURL(DefaultIosAppStoreUrl);
+            return;
+#endif
             ResolvePlayStoreUrls(GetDefaultPackageName(), httpsUrl, out string safeMarket, out string safeHttps);
             if (!string.IsNullOrWhiteSpace(marketUrl) &&
                 marketUrl.StartsWith("market://details?", StringComparison.OrdinalIgnoreCase))
@@ -467,6 +702,80 @@ namespace LudoVibe
 #else
             Application.Quit();
 #endif
+        }
+    }
+
+    /// <summary>
+    /// Unity main-thread callback receiver for native Google Play In-App Updates API checks
+    /// (com.ludovibe.update.LudoraPlayUpdateBridge).
+    /// </summary>
+    public sealed class PlayStoreUpdateChecker : MonoBehaviour
+    {
+        private const string BridgeClass = "com.ludovibe.update.LudoraPlayUpdateBridge";
+
+        [Serializable]
+        private sealed class PlayStoreUpdatePayload
+        {
+            public bool checkedAuthoritative;
+            public bool updateAvailable;
+            public long availableVersionCode;
+            public string error;
+        }
+
+        private Action<bool, long, bool> _onResult;
+
+        public static PlayStoreUpdateChecker Create(Action<bool, long, bool> onResult)
+        {
+            var go = new GameObject("LudoraPlayUpdateReceiver");
+            DontDestroyOnLoad(go);
+            var checker = go.AddComponent<PlayStoreUpdateChecker>();
+            checker._onResult = onResult;
+            return checker;
+        }
+
+        public void CheckNow()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var bridge = new AndroidJavaClass(BridgeClass))
+                {
+                    bridge.CallStatic("checkForUpdate", activity, gameObject.name);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[LudoVibe] Play Store update check unavailable: {e.Message}");
+                _onResult?.Invoke(false, 0L, false);
+            }
+#endif
+        }
+
+        // Invoked via UnityPlayer.UnitySendMessage from LudoraPlayUpdateBridge.java
+        public void OnPlayStoreUpdateInfo(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                _onResult?.Invoke(false, 0L, false);
+                return;
+            }
+            try
+            {
+                var payload = JsonUtility.FromJson<PlayStoreUpdatePayload>(json);
+                if (payload == null)
+                {
+                    _onResult?.Invoke(false, 0L, false);
+                    return;
+                }
+                _onResult?.Invoke(payload.updateAvailable, Math.Max(0L, payload.availableVersionCode), payload.checkedAuthoritative);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[LudoVibe] Failed parsing Play Store update response: {e.Message}");
+                _onResult?.Invoke(false, 0L, false);
+            }
         }
     }
 }

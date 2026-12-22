@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -13,7 +14,8 @@ namespace LudoVibe
         Playing = 4,
         Reconnecting = 5,
         Aborted = 6,
-        Completed = 7
+        Completed = 7,
+        Matchmaking = 8
     }
 
     /// <summary>
@@ -28,10 +30,13 @@ namespace LudoVibe
         private readonly MultiplayerSessionService _sessions;
         private readonly NetworkMatchManager _netManager;
 
+        public const float QuickMatchBotOfferDelaySeconds = 10f;
+
         private IMatchTransport _activeTransport;
         private NetworkLudoAuthorityBehaviour _boundAuthority;
         private bool _navigatedToBoardForMatch;
         private bool _reconnectInFlight;
+        private bool _autoStartInFlight;
 
         public UgsAuthenticationService Auth => _auth;
         public MultiplayerSessionService Sessions => _sessions;
@@ -39,6 +44,9 @@ namespace LudoVibe
         public OnlineMatchState State { get; private set; } = OnlineMatchState.Idle;
         public PlayerColor? LocalSeatColor { get; private set; }
         public string LastStatusMessage { get; private set; } = string.Empty;
+        public bool IsPublicQuickMatch => _sessions.IsPublicQuickMatch;
+        public int QuickMatchTargetCapacity { get; private set; } = 2;
+        public float QuickMatchElapsedSeconds { get; private set; }
 
         public event Action<OnlineMatchState> OnStateChanged;
         public event Action<OnlineLobbyRosterPayload> OnRosterUpdated;
@@ -132,10 +140,92 @@ namespace LudoVibe
             SetState(OnlineMatchState.Starting);
         }
 
+        public async Task<RoomOperationResult> StartPublicQuickMatchAsync(int capacity, CancellationToken ct = default)
+        {
+            QuickMatchTargetCapacity = Mathf.Clamp(capacity, 2, 4);
+            QuickMatchElapsedSeconds = 0f;
+            _autoStartInFlight = false;
+            SetState(OnlineMatchState.Matchmaking);
+
+            var res = await _sessions.JoinOrCreateQuickMatchAsync(
+                QuickMatchTargetCapacity,
+                _app.State.Data.PlayerName,
+                _app.State.Data.AvatarIndex,
+                _app.State.Data.EquippedToken,
+                ct);
+
+            if (!res.Succeeded)
+            {
+                SetState(OnlineMatchState.Idle);
+                if (!string.Equals(res.Message, "Matchmaking cancelled.", StringComparison.Ordinal))
+                {
+                    LastStatusMessage = res.Message;
+                    OnOnlineError?.Invoke(res.Message);
+                }
+                return res;
+            }
+
+            BindNgoTransport(_sessions.Authority, _auth.PlayerId);
+            SetState(OnlineMatchState.InRoomLobby);
+
+            if (_sessions.IsHost && _sessions.IsQuickMatchRoomFull && !_autoStartInFlight)
+                _ = AutoStartFullQuickMatchAsync();
+
+            return res;
+        }
+
+        public async Task<RoomOperationResult> LaunchQuickMatchWithBotsAsync()
+        {
+            if (!_sessions.IsPublicQuickMatch)
+                return new RoomOperationResult(false, RoomJoinErrorKind.RoomClosed, "Not currently in Quick Match.");
+
+            if (_sessions.IsHost && _sessions.CurrentRoster != null && _sessions.CurrentRoster.Seats.Count >= 2)
+            {
+                SetState(OnlineMatchState.Starting);
+                var res = await _sessions.StartQuickMatchAsync(allowAiFill: true);
+                if (!res.Succeeded)
+                {
+                    SetState(OnlineMatchState.InRoomLobby);
+                    LastStatusMessage = res.Message;
+                    OnOnlineError?.Invoke(res.Message);
+                }
+                return res;
+            }
+
+            // Solo player waiting with no online opponents found yet: leave empty public room cleanly and start zero-coin Practice vs AI
+            int players = QuickMatchTargetCapacity;
+            await LeaveOnlineAsync();
+            _app?.StartQuickMatchBotFallback(players);
+            return new RoomOperationResult(true);
+        }
+
+        private async Task AutoStartFullQuickMatchAsync()
+        {
+            if (_autoStartInFlight || !_sessions.IsHost || !_sessions.IsPublicQuickMatch) return;
+            _autoStartInFlight = true;
+            try
+            {
+                SetState(OnlineMatchState.Starting);
+                var res = await _sessions.StartQuickMatchAsync(allowAiFill: false);
+                if (!res.Succeeded && State == OnlineMatchState.Starting)
+                {
+                    SetState(OnlineMatchState.InRoomLobby);
+                    LastStatusMessage = res.Message;
+                    OnOnlineError?.Invoke(res.Message);
+                }
+            }
+            finally
+            {
+                _autoStartInFlight = false;
+            }
+        }
+
         public async Task LeaveOnlineAsync()
         {
             UnbindActiveTransport();
             _navigatedToBoardForMatch = false;
+            _autoStartInFlight = false;
+            QuickMatchElapsedSeconds = 0f;
             LocalSeatColor = null;
             await _sessions.LeaveRoomAsync();
             SetState(OnlineMatchState.Idle);
@@ -145,6 +235,12 @@ namespace LudoVibe
         {
             if (State == OnlineMatchState.Playing || State == OnlineMatchState.Reconnecting)
                 _netManager.Recovery.Tick(deltaTime);
+            else if (State == OnlineMatchState.InRoomLobby && _sessions.IsPublicQuickMatch)
+            {
+                QuickMatchElapsedSeconds += deltaTime;
+                if (_sessions.IsHost && _sessions.IsQuickMatchRoomFull && !_autoStartInFlight)
+                    _ = AutoStartFullQuickMatchAsync();
+            }
         }
 
         public void OnApplicationPause(bool paused)
@@ -260,6 +356,9 @@ namespace LudoVibe
                 }
             }
             OnRosterUpdated?.Invoke(roster);
+
+            if (State == OnlineMatchState.InRoomLobby && _sessions.IsHost && _sessions.IsQuickMatchRoomFull && !_autoStartInFlight)
+                _ = AutoStartFullQuickMatchAsync();
         }
 
         private void HandleAuthoritativeApplied(AuthoritativePacket pkt)

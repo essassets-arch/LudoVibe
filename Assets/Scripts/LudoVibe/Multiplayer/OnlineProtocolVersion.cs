@@ -38,6 +38,7 @@ namespace LudoVibe
         public int SchemaVersion = OnlineProtocolVersion.PayloadSchemaVersion;
         public string RoomCode = string.Empty;
         public int Capacity = 4;
+        public bool IsPublicQuickMatch;
         public bool MatchStarted;
         public string ActiveMatchId = string.Empty;
         public List<OnlineSeatRosterEntry> Seats = new List<OnlineSeatRosterEntry>(4);

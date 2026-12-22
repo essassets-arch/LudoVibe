@@ -21,8 +21,25 @@ namespace LudoVibe
         private Coroutine _fadeCo;
         private Coroutine _flashCo;
         private Coroutine _toastCo;
+        private bool _inMidpointCallback;
 
         public bool IsTransitioning => _fadeCo != null;
+        public bool IsInMidpointCallback => _inMidpointCallback;
+
+        public void CancelTransition()
+        {
+            if (_inMidpointCallback) return;
+            if (_fadeCo != null)
+            {
+                StopCoroutine(_fadeCo);
+                _fadeCo = null;
+            }
+            if (_fadeImage != null)
+            {
+                _fadeImage.raycastTarget = false;
+                _fadeImage.gameObject.SetActive(false);
+            }
+        }
 
         public void Build(RectTransform parent)
         {
@@ -66,7 +83,9 @@ namespace LudoVibe
                 _fadeImage.color = baseCol;
             }, Ease.OutCubic, true);
 
-            onMidpoint?.Invoke();
+            _inMidpointCallback = true;
+            try { onMidpoint?.Invoke(); }
+            finally { _inMidpointCallback = false; }
 
             yield return Ease.Tween(halfDuration, v =>
             {

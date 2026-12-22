@@ -8,13 +8,111 @@ using UnityEngine;
 namespace LudoVibe
 {
     /// <summary>
+    /// Platform bridge abstraction for Firebase Analytics (GA4).
+    /// Allows deterministic automated testing of consent propagation, withdrawal reset, and event gating.
+    /// </summary>
+    public interface IAnalyticsBridge
+    {
+        void SetConsent(bool analyticsGranted, bool adsGranted, bool adPersonalizationGranted);
+        void ResetAnalyticsData();
+        void LogEvent(string eventName, string paramsJson);
+        void SetUserProperty(string propertyName, string value);
+    }
+
+    /// <summary>
+    /// Default Android JNI bridge forwarding to com.ludovibe.analytics.LudoraAnalyticsBridge.
+    /// Safe no-op in Editor and non-Android builds.
+    /// </summary>
+    public sealed class AndroidFirebaseAnalyticsBridge : IAnalyticsBridge
+    {
+        private const string BridgeClass = "com.ludovibe.analytics.LudoraAnalyticsBridge";
+
+        public void SetConsent(bool analyticsGranted, bool adsGranted, bool adPersonalizationGranted)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var bridge = new AndroidJavaClass(BridgeClass))
+                {
+                    bridge.CallStatic("setConsent", activity, analyticsGranted, adsGranted, adPersonalizationGranted);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[LudoVibe.Analytics] setConsent skipped: {e.Message}");
+            }
+#endif
+        }
+
+        public void ResetAnalyticsData()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var bridge = new AndroidJavaClass(BridgeClass))
+                {
+                    bridge.CallStatic("resetAnalyticsData", activity);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[LudoVibe.Analytics] resetAnalyticsData skipped: {e.Message}");
+            }
+#endif
+        }
+
+        public void LogEvent(string eventName, string paramsJson)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var bridge = new AndroidJavaClass(BridgeClass))
+                {
+                    bridge.CallStatic("logEvent", activity, eventName, paramsJson);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[LudoVibe.Analytics] logEvent failed ({eventName}): {e.Message}");
+            }
+#endif
+        }
+
+        public void SetUserProperty(string propertyName, string value)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var bridge = new AndroidJavaClass(BridgeClass))
+                {
+                    bridge.CallStatic("setUserProperty", activity, propertyName, value);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[LudoVibe.Analytics] setUserProperty skipped: {e.Message}");
+            }
+#endif
+        }
+    }
+
+    /// <summary>
     /// Subscribes to LudoVibeApp.Analytics.OnTracked and forwards sanitized, consent-gated events
     /// to Google Analytics (Firebase Analytics / GA4) via the lightweight Android bridge.
     /// Zero PII is ever transmitted (emails, tokens, passwords, raw IDs are stripped).
+    /// Analytics consent is strictly decoupled from advertising/UMP consent; in Release Free-Only
+    /// builds, advertising consent flags remain permanently DENIED.
     /// </summary>
     public sealed class FirebaseAnalyticsService : IDisposable
     {
-        private const string BridgeClass = "com.ludovibe.analytics.LudoraAnalyticsBridge";
         private const int MaxEventNameLen = 40;
         private const int MaxParamCount = 25;
         private const int MaxParamValueLen = 100;
@@ -29,22 +127,49 @@ namespace LudoVibe
             new Regex(@"[^a-zA-Z0-9_]", RegexOptions.Compiled);
 
         private readonly bool _enabled;
+        private readonly bool _allowAdConsentFlags;
+        private readonly IAnalyticsBridge _bridge;
         private GameplayAnalytics _source;
         private bool _analyticsConsentGranted;
         private bool _adsConsentGranted;
+        private bool _adPersonalizationGranted;
+        private bool _appOpenLogged;
         private bool _disposed;
 
+        public static bool DefaultAllowAdConsentFlags
+        {
+            get
+            {
+#if DEVELOPMENT_BUILD
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
         public bool IsEnabled => _enabled;
+        public bool AllowAdConsentFlags => _allowAdConsentFlags;
         public bool AnalyticsConsentGranted => _analyticsConsentGranted;
-        public bool AdsConsentGranted => _adsConsentGranted;
+        public bool AdsConsentGranted => _allowAdConsentFlags && _adsConsentGranted;
+        public bool AdPersonalizationGranted => _allowAdConsentFlags && _adPersonalizationGranted;
+        public bool HasLoggedAppOpen => _appOpenLogged;
 
         public FirebaseAnalyticsService(bool enabled)
+            : this(enabled, null, DefaultAllowAdConsentFlags)
+        {
+        }
+
+        public FirebaseAnalyticsService(bool enabled, IAnalyticsBridge bridge, bool allowAdConsentFlags)
         {
             _enabled = enabled;
+            _bridge = bridge ?? new AndroidFirebaseAnalyticsBridge();
+            _allowAdConsentFlags = allowAdConsentFlags;
         }
 
         public void Attach(GameplayAnalytics analytics)
         {
+            if (_disposed) return;
             if (_source != null)
                 _source.OnTracked -= HandleTracked;
             _source = analytics;
@@ -64,79 +189,96 @@ namespace LudoVibe
         }
 
         /// <summary>
-        /// Updates Firebase Consent Mode v2 flags once Google UMP consent resolves.
-        /// Collection stays disabled until explicitly allowed here.
+        /// Applies independent analytics consent owned by PrivacyConsentManager.
+        /// Never alters advertising consent flags; in Release builds ad flags remain strictly false.
+        /// When revoking previously granted consent, invokes resetAnalyticsData() on the native bridge.
+        /// </summary>
+        public void ApplyAnalyticsConsent(bool analyticsGranted, bool resetDataOnRevoke = false)
+        {
+            if (_disposed) return;
+            bool wasGranted = _analyticsConsentGranted;
+            _analyticsConsentGranted = _enabled && analyticsGranted;
+
+            if (!_enabled) return;
+
+            _bridge.SetConsent(_analyticsConsentGranted, AdsConsentGranted, AdPersonalizationGranted);
+
+            if (!analyticsGranted && (resetDataOnRevoke || wasGranted))
+            {
+                _appOpenLogged = false;
+                _bridge.ResetAnalyticsData();
+            }
+        }
+
+        /// <summary>
+        /// Applies advertising-only consent (Development UMP testing ONLY).
+        /// NEVER grants or revokes analytics consent, and is clamped to false in Release Free-Only builds.
+        /// </summary>
+        public void ApplyAdConsent(bool adsGranted, bool adPersonalizationGranted)
+        {
+            if (_disposed) return;
+            _adsConsentGranted = _allowAdConsentFlags && adsGranted;
+            _adPersonalizationGranted = _allowAdConsentFlags && adPersonalizationGranted;
+
+            if (!_enabled) return;
+            _bridge.SetConsent(_analyticsConsentGranted, AdsConsentGranted, AdPersonalizationGranted);
+        }
+
+        /// <summary>
+        /// Updates Firebase Consent Mode v2 flags cleanly (clamping ad flags to false in Release Free-Only builds).
+        /// Prefer ApplyAnalyticsConsent() / ApplyAdConsent() for decoupled callers.
         /// </summary>
         public void ApplyConsent(bool analyticsGranted, bool adsGranted, bool adPersonalizationGranted)
         {
-            _analyticsConsentGranted = analyticsGranted;
-            _adsConsentGranted = adsGranted;
-            if (!_enabled) return;
+            if (_disposed) return;
+            _adsConsentGranted = _allowAdConsentFlags && adsGranted;
+            _adPersonalizationGranted = _allowAdConsentFlags && adPersonalizationGranted;
+            ApplyAnalyticsConsent(analyticsGranted);
+        }
 
-#if UNITY_ANDROID && !UNITY_EDITOR
-            try
-            {
-                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
-                using (var bridge = new AndroidJavaClass(BridgeClass))
-                {
-                    bridge.CallStatic("setConsent", activity, analyticsGranted, adsGranted, adPersonalizationGranted);
-                }
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"[LudoVibe.Analytics] setConsent skipped: {e.Message}");
-            }
-#endif
+        /// <summary>
+        /// Clears local Firebase Analytics data and rotates the app instance ID (e.g. on account deletion).
+        /// </summary>
+        public void ResetAnalyticsData()
+        {
+            if (_disposed || !_enabled) return;
+            _appOpenLogged = false;
+            _bridge.ResetAnalyticsData();
+        }
+
+        /// <summary>
+        /// Logs a single sanitized app_open event per session once analytics consent is granted.
+        /// </summary>
+        public bool LogAppOpenOnce(string platformOverride = null)
+        {
+            if (_disposed || !_enabled || !_analyticsConsentGranted || _appOpenLogged)
+                return false;
+
+            _appOpenLogged = true;
+            string platform = !string.IsNullOrWhiteSpace(platformOverride)
+                ? platformOverride.Trim()
+                : GetDefaultPlatformLabel();
+            LogEvent("app_open", new Dictionary<string, object> { ["platform"] = platform });
+            return true;
         }
 
         public void LogEvent(string eventName, Dictionary<string, object> props = null)
         {
-            if (!_enabled || !_analyticsConsentGranted) return;
+            if (_disposed || !_enabled || !_analyticsConsentGranted) return;
             string safeName = SanitizeIdentifier(eventName, MaxEventNameLen);
             if (string.IsNullOrEmpty(safeName)) return;
             string json = BuildSanitizedParamsJson(props);
-
-#if UNITY_ANDROID && !UNITY_EDITOR
-            try
-            {
-                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
-                using (var bridge = new AndroidJavaClass(BridgeClass))
-                {
-                    bridge.CallStatic("logEvent", activity, safeName, json);
-                }
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"[LudoVibe.Analytics] logEvent failed ({safeName}): {e.Message}");
-            }
-#endif
+            _bridge.LogEvent(safeName, json);
         }
 
         public void SetUserProperty(string propertyName, string value)
         {
-            if (!_enabled || !_analyticsConsentGranted) return;
+            if (_disposed || !_enabled || !_analyticsConsentGranted) return;
             string safeKey = SanitizeIdentifier(propertyName, 24);
             if (string.IsNullOrEmpty(safeKey) || BlockedParamKeys.Contains(safeKey)) return;
             string safeVal = (value ?? string.Empty).Trim();
             if (safeVal.Length > 36) safeVal = safeVal.Substring(0, 36);
-
-#if UNITY_ANDROID && !UNITY_EDITOR
-            try
-            {
-                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
-                using (var bridge = new AndroidJavaClass(BridgeClass))
-                {
-                    bridge.CallStatic("setUserProperty", activity, safeKey, safeVal);
-                }
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"[LudoVibe.Analytics] setUserProperty skipped: {e.Message}");
-            }
-#endif
+            _bridge.SetUserProperty(safeKey, safeVal);
         }
 
         private void HandleTracked(GameplayAnalytics.AnalyticsRecord record)
@@ -151,6 +293,19 @@ namespace LudoVibe
             if (!string.IsNullOrEmpty(record.MatchId) && !merged.ContainsKey("has_match_id"))
                 merged["has_match_id"] = true;
             LogEvent(record.EventName, merged);
+        }
+
+        private static string GetDefaultPlatformLabel()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            return "android";
+#elif UNITY_IOS && !UNITY_EDITOR
+            return "ios";
+#elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            return "windows";
+#else
+            return "editor";
+#endif
         }
 
         public static string SanitizeIdentifier(string raw, int maxLen)
