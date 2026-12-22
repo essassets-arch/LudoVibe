@@ -96,7 +96,7 @@ namespace LudoVibe.Tests
             Assert.IsTrue(File.Exists(cmPath), "codemagic.yaml must exist at repo root for macOS iOS .ipa builds.");
             string yaml = File.ReadAllText(cmPath);
             Assert.IsTrue(yaml.Contains("com.emperorsmartsolutions.ludora"));
-            Assert.IsTrue(yaml.Contains("emperor_app_store_connect"));
+            Assert.IsTrue(yaml.Contains("RudraPG_ASC"));
             Assert.IsTrue(yaml.Contains("LudoVibe.Editor.LudoraIosBuildPipeline.BuildIosXcodeProject"));
             Assert.IsTrue(yaml.Contains("xcode-project build-ipa"));
             Assert.IsFalse(yaml.Contains("28a52e82"), "No secret API keys may appear in codemagic.yaml.");

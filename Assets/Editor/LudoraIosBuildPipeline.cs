@@ -196,19 +196,24 @@ namespace LudoVibe.Editor
             string mainTargetGuid = pbx.GetUnityMainTargetGuid();
             string frameworkTargetGuid = pbx.GetUnityFrameworkTargetGuid();
 
-            // 1. Required Apple system frameworks
-            string[] frameworks =
+            // 1. Required Apple system frameworks (only link AdSupport when live iOS ads are enabled)
+            string[] coreFrameworks =
             {
-                "AppTrackingTransparency.framework",
-                "AdSupport.framework",
                 "AuthenticationServices.framework",
                 "StoreKit.framework",
                 "WebKit.framework"
             };
-            foreach (string fw in frameworks)
+            foreach (string fw in coreFrameworks)
             {
                 pbx.AddFrameworkToProject(frameworkTargetGuid, fw, false);
                 pbx.AddFrameworkToProject(mainTargetGuid, fw, false);
+            }
+            pbx.AddFrameworkToProject(frameworkTargetGuid, "AppTrackingTransparency.framework", true);
+            pbx.AddFrameworkToProject(mainTargetGuid, "AppTrackingTransparency.framework", true);
+            if (liveIosAds)
+            {
+                pbx.AddFrameworkToProject(frameworkTargetGuid, "AdSupport.framework", false);
+                pbx.AddFrameworkToProject(mainTargetGuid, "AdSupport.framework", false);
             }
 
             // 2. Copy mandatory PrivacyInfo.xcprivacy into bundle root & normalize UnityFramework copy (prevents ITMS-91064)
@@ -259,13 +264,18 @@ namespace LudoVibe.Editor
             var root = plist.root;
 
             root.SetBoolean("ITSAppUsesNonExemptEncryption", false);
-            root.SetString("NSUserTrackingUsageDescription",
-                "Allow LUDORA to show more relevant rewards and offers while keeping active Ludo and Snake & Ladder matches banner-free.");
-
             if (liveIosAds)
             {
+                root.SetString("NSUserTrackingUsageDescription",
+                    "Allow LUDORA to show more relevant rewards and offers while keeping active Ludo and Snake & Ladder matches banner-free.");
                 root.SetString("GADApplicationIdentifier", cfg.IosAdMobAppId.Trim());
                 root.SetBoolean("GADIsAdManagerApp", false);
+            }
+            else
+            {
+                root.values.Remove("NSUserTrackingUsageDescription");
+                root.values.Remove("GADApplicationIdentifier");
+                root.values.Remove("SKAdNetworkItems");
             }
 
             var urlTypes = root["CFBundleURLTypes"] != null ? root["CFBundleURLTypes"].AsArray() : root.CreateArray("CFBundleURLTypes");
@@ -288,19 +298,22 @@ namespace LudoVibe.Editor
                 schemes.AddString("ludora");
             }
 
-            var skArray = root["SKAdNetworkItems"] != null ? root["SKAdNetworkItems"].AsArray() : root.CreateArray("SKAdNetworkItems");
-            var existingSkan = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in skArray.values)
+            if (liveIosAds)
             {
-                var d = entry.AsDict();
-                if (d != null && d["SKAdNetworkIdentifier"] != null)
-                    existingSkan.Add(d["SKAdNetworkIdentifier"].AsString());
-            }
-            foreach (string skId in GoogleAndUnitySkAdNetworkIds)
-            {
-                if (!existingSkan.Add(skId)) continue;
-                var skDict = skArray.AddDict();
-                skDict.SetString("SKAdNetworkIdentifier", skId);
+                var skArray = root["SKAdNetworkItems"] != null ? root["SKAdNetworkItems"].AsArray() : root.CreateArray("SKAdNetworkItems");
+                var existingSkan = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in skArray.values)
+                {
+                    var d = entry.AsDict();
+                    if (d != null && d["SKAdNetworkIdentifier"] != null)
+                        existingSkan.Add(d["SKAdNetworkIdentifier"].AsString());
+                }
+                foreach (string skId in GoogleAndUnitySkAdNetworkIds)
+                {
+                    if (!existingSkan.Add(skId)) continue;
+                    var skDict = skArray.AddDict();
+                    skDict.SetString("SKAdNetworkIdentifier", skId);
+                }
             }
             plist.WriteToFile(plistPath);
 

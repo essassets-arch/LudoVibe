@@ -7,7 +7,7 @@ workflows:
     max_build_duration: 90
     instance_type: mac_mini_m2
     integrations:
-      app_store_connect: emperor_app_store_connect
+      app_store_connect: RudraPG_ASC
     environment:
       groups:
         - unity_license
@@ -20,7 +20,7 @@ workflows:
         IOS_BUNDLE_VERSION: "1.0"
         IOS_BUILD_NUMBER: "$PROJECT_BUILD_NUMBER"
         XCODE_EXPORT_DIR: "Builds/iOS"
-      xcode: 16.2
+      xcode: latest
       cocoapods: default
     triggering:
       events:
@@ -36,13 +36,16 @@ workflows:
           # Remove it inside this ephemeral macOS CI checkout so Unity iOS package resolution succeeds cleanly.
           python3 - <<'PY'
           import json, pathlib
-          p = pathlib.Path("Packages/manifest.json")
-          data = json.loads(p.read_text(encoding="utf-8"))
-          deps = data.get("dependencies", {})
-          if "com.ess.multigame-notifications" in deps:
-              del deps["com.ess.multigame-notifications"]
-              p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-              print("Removed Android-only local UPM reference for macOS iOS build.")
+          for rel in ("Packages/manifest.json", "Packages/packages-lock.json"):
+              p = pathlib.Path(rel)
+              if not p.exists():
+                  continue
+              data = json.loads(p.read_text(encoding="utf-8"))
+              deps = data.get("dependencies", {})
+              if "com.ess.multigame-notifications" in deps:
+                  del deps["com.ess.multigame-notifications"]
+                  p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+                  print(f"Removed Android-only local UPM reference from {rel} for macOS iOS build.")
           PY
           rm -rf Assets/Scripts/Push Assets/Scripts/Push.meta Assets/Resources/ESSNotificationSettings.asset Assets/Resources/ESSNotificationSettings.asset.meta
 
@@ -66,8 +69,22 @@ workflows:
       - name: Activate Unity License
         script: |
           set -euo pipefail
-          "$UNITY_BIN" -batchmode -quit -nographics \
-            -serial "$UNITY_SERIAL" -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD"
+          if [ -n "${UNITY_LICENSE:-}" ]; then
+            echo "Activating Unity via UNITY_LICENSE (.ulf)..."
+            mkdir -p "/Library/Application Support/Unity"
+            if echo "$UNITY_LICENSE" | grep -q "<root>"; then
+              printf '%s' "$UNITY_LICENSE" > "/Library/Application Support/Unity/Unity_lic.ulf"
+            else
+              printf '%s' "$UNITY_LICENSE" | base64 --decode > "/Library/Application Support/Unity/Unity_lic.ulf"
+            fi
+          elif [ -n "${UNITY_SERIAL:-}" ] && [ -n "${UNITY_EMAIL:-}" ] && [ -n "${UNITY_PASSWORD:-}" ]; then
+            echo "Activating Unity Pro/Plus via UNITY_SERIAL..."
+            "$UNITY_BIN" -batchmode -quit -nographics \
+              -serial "$UNITY_SERIAL" -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD"
+          else
+            echo "ERROR: Missing Unity license in Codemagic group 'unity_license'. Set either UNITY_LICENSE (base64 Unity_lic.ulf) OR UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD."
+            exit 1
+          fi
 
       - name: Run Unity EditMode Quality Gate
         script: |
@@ -106,7 +123,9 @@ workflows:
 
       - name: Return Unity License
         script: |
-          "$UNITY_BIN" -batchmode -quit -nographics -returnlicense || true
+          if [ -n "${UNITY_SERIAL:-}" ]; then
+            "$UNITY_BIN" -batchmode -quit -nographics -returnlicense || true
+          fi
 
     artifacts:
       - Builds/iOS/build/ios/ipa/*.ipa
